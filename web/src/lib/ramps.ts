@@ -158,7 +158,25 @@ export const spcColor = (kind: string, dn: number, probability: boolean) =>
 
 /** Simulated reflectivity, coloured by precipitation type. Rain uses Maue's radar table; the other
  *  types keep their own hues, sampled onto the same dBZ levels so one set of levels serves every row. */
-const RADAR = fromMaue("maue_radar", "Rain", "dBZ", { ticks: [9, 15, 21, 30, 39, 45, 51, 60, 69] })
+const RADAR = smoothRadar(fromMaue("maue_radar", "Rain", "dBZ", { ticks: [9, 15, 21, 30, 39, 45, 51, 60, 69] }))
+/** Maue's table dips to a dark grey-green around 16 dBZ between its greys and its greens, then
+ *  brightens again, which reads as a dark band inside the light rain. Below 32 dBZ (where its
+ *  greens meet the yellows) the colours instead step evenly darker: pale grey, light green, the
+ *  table's own dark green. */
+function smoothRadar(r: Ramp): Ramp {
+  const STOPS: [number, [number, number, number]][] = [
+    [9, [214, 214, 214]], [15, [176, 180, 176]], [16.5, [170, 226, 160]], [21, [96, 206, 90]],
+    [26, [52, 184, 52]], [32.25, [47, 146, 31]],
+  ]
+  const at = (v: number) => {
+    let i = 0
+    while (i < STOPS.length - 2 && v > STOPS[i + 1][0]) i++
+    const [[a, ca], [b, cb]] = [STOPS[i], STOPS[i + 1]]
+    const t = Math.min(1, Math.max(0, (v - a) / (b - a)))
+    return "#" + ca.map((c, k) => Math.round(c + (cb[k] - c) * t).toString(16).padStart(2, "0")).join("")
+  }
+  return { ...r, colors: r.levels.map((v, i) => (v < 32.25 ? at(v) : r.colors[i])) }
+}
 const DBZ = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65]
 const onRadar = (label: string, colors: string[]): Ramp => ({
   label, units: "dBZ", levels: RADAR.levels,
