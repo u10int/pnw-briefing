@@ -5,7 +5,7 @@ import { MapIcon } from "lucide-react"
 import "maplibre-gl/dist/maplibre-gl.css"
 
 import { Button } from "@/components/ui/button"
-import { FALLBACK, STYLE_URL, withKey } from "@/lib/basemap"
+import { addOutlines, FALLBACK, legibleLabels, STYLE_URL, withKey } from "@/lib/basemap"
 import { loadCog } from "@/lib/cog"
 import { GridLayer } from "@/lib/gl/grid-layer"
 import { headlineFocus } from "@/lib/headline-focus"
@@ -53,6 +53,8 @@ export function HeadlineMap({ data }: { data: Briefing }) {
       const font = (m.getStyle().layers.find((l) => l.type === "symbol" && (l.layout as Record<string, unknown> | undefined)?.["text-font"])
         ?.layout as Record<string, unknown> | undefined)?.["text-font"] as string[] | undefined
       m.addLayer(grid, labels)
+      addOutlines(m, labels)               // coastlines and borders over the colours, as on the main map
+      legibleLabels(m, false)
       if (focus.cog && focus.ramp) {
         const ramp = focus.ramp
         loadCog(cogUrl(focus.cog.path)).then((r) => {
