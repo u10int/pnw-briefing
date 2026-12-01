@@ -26,20 +26,40 @@ const AR_SHORT = ["Below scale", "AR1", "AR2", "AR3", "AR4", "AR5"]
 const AR_WORD = ["", "weak", "moderate", "strong", "extreme", "exceptional"]
 const AVY = ["", "Low", "Moderate", "Considerable", "High", "Extreme"]
 
+/*
+ * How the cards grade each hazard. "Worth watching" means something that could cause impacts if it
+ * holds; "Significant" means impacts that are expected and more than routine for the season.
+ * Routine winter weather (snow at the passes, a gale warning offshore, one flashy river reaching
+ * minor flood) doesn't move a card on its own.
+ */
+type Ev = NonNullable<Briefing["events"]>[number]
+/** A likely event: most models agree, and at least three are in (a single global run past the
+ *  regional models' range at 100% is still only one opinion). */
+const isLikely = (e: Ev) => e.level === "likely" && (e.n_models ?? 0) >= 3
+/** Two or more models reach it (one run alone is listed, not graded). */
+const twoAgree = (e: Ev) => Math.round(e.agreement * (e.n_models ?? 0)) >= 2
+/** Within the first `n` days of the briefing (Pacific dates). */
+const withinDays = (d: Briefing, iso: string, n: number) => {
+  const i = d.dates.indexOf(iso.slice(0, 10))
+  return i >= 0 && i < n
+}
+
 function precip(d: Briefing): Summary {
   const items: Item[] = []
   const w = d.windows.find((x) => x.days === 7) ?? d.windows[d.windows.length - 1]
   const norm = d.normals?.windows.find((x) => x.days === w?.days)
-  let topPct = 0, topRegion = ""
+  let topPct = 0, topRegion = "", topAmt = 0
   if (w) {
     for (const r of w.regions) {
       const pct = norm?.regions[r.rid]?.pct
-      if (pct != null && pct > topPct) { topPct = pct; topRegion = r.region }
+      if (pct != null && pct > topPct) { topPct = pct; topRegion = r.region; topAmt = r.median }
       items.push({ icon: CloudRain, text: `${r.region}: ${r.median.toFixed(1)} in over ${w.label.toLowerCase().replace("next ", "the next ")}${pct != null ? `, ${Math.round(pct)}% of normal` : ""}` })
     }
   }
   if (d.wettest) items.push({ icon: CalendarDays, text: `Wettest stretch ${day(midday(d.wettest.start))} – ${day(midday(d.wettest.end))}, about ${d.wettest.amount.toFixed(1)} in across the locations` })
-  const tone: Tone = topPct >= 200 ? "alert" : topPct >= 130 ? "watch" : "quiet"
+  // well above normal over the week, and enough rain to matter (in a dry month twice normal can
+  // still be under an inch): significant at 200% and 3 in or more, worth watching at 150% and 1.5 in
+  const tone: Tone = topPct >= 200 && topAmt >= 3 ? "alert" : topPct >= 150 && topAmt >= 1.5 ? "watch" : "quiet"
   const lead = tone !== "quiet" && w ? `${topRegion} rain near ${Math.round(topPct / 10) * 10}% of normal over ${w.label.toLowerCase().replace("next ", "the next ")}` : undefined
   return { tab: "precip", title: "Precip", icon: CloudRain, items, tone, lead }
 }
@@ -94,8 +114,9 @@ function flood(d: Briefing): Summary {
       lines.push({ icon: Waves, text: `Atmospheric river at ${best.point}, ${when(best)}; models split on strength (${byModel(best)})` })
     }
     if (split && split !== best) lines.push({ icon: Waves, text: `Models split at ${split.point}, ${when(split)}: ${byModel(split)}` })
-    // one model alone at AR3+ is worth watching, but doesn't name a severity
-    const splitTop = Math.max(best.top, split?.top ?? 0)
+    // one model alone at AR3+ in the coming week is worth watching, but doesn't name a severity
+    const near = (x: Episode | undefined) => !!x && x.start - Date.parse(`${d.dates[0]}T12:00:00Z`) < 7 * 864e5
+    const splitTop = Math.max(near(best) ? best.top : 0, near(split) ? split!.top : 0)
     if (tone === "quiet" && splitTop >= 3) {
       tone = "watch"
       lead ??= `Atmospheric river at ${(split ?? best).point} ${when(split ?? best)}, models split on strength`
@@ -109,9 +130,13 @@ function flood(d: Briefing): Summary {
     const more = worst.filter((x) => (x.crest.level ?? 0) >= 2).length - (lv >= 2 ? 1 : 0)
     const word = ["", "action stage", "minor flood", "moderate flood", "major flood"][lv]
     lines.unshift({ icon: Waves, text: `${g.name} forecast to crest at ${g.crest.stage.toFixed(1)} ft (${word}) ${day(g.crest.time)}${more > 0 ? `; ${more} more ${more === 1 ? "river reaches" : "rivers reach"} flood stage` : ""}` })
-    if (lv >= 3) tone = "alert"
-    else if (lv >= 2 && tone === "quiet") tone = "watch"
-    if (lv >= 2) lead = `${g.name.replace(/ (near|at|below|above) .*/, "")} forecast to reach ${word} ${day(g.crest.time)}`
+    // Significant: major flooding anywhere, or moderate flooding on two or more rivers. Worth
+    // watching: moderate flooding on one, or minor flooding on two or more. One river at minor
+    // flood (the Skokomish gets there most winters) is listed but doesn't raise the card.
+    const n = (k: number) => worst.filter((x) => (x.crest.level ?? 0) >= k).length
+    if (lv >= 4 || n(3) >= 2) tone = "alert"
+    else if ((lv >= 3 || n(2) >= 2) && tone === "quiet") tone = "watch"
+    if (lv >= 3 || n(2) >= 2) lead = `${g.name.replace(/ (near|at|below|above) .*/, "")} forecast to reach ${word} ${day(g.crest.time)}`
   } else if (gs.length) lines.push({ icon: Waves, text: `No river is forecast to reach action stage (${gs.length} gauges)` })
   const ls = d.landslide
   if (ls) {
@@ -120,7 +145,8 @@ function flood(d: Briefing): Summary {
       ls.days.forEach((_, k) => {
         const vals = p.models.map((m) => m.index[k]).filter((v): v is number => v != null)
         const over = vals.filter((v) => v >= ls.threshold).length
-        if (over && (!best || over > best.k)) best = { name: p.name, k: over, n: vals.length, day: k }
+        // a threshold most models reach in the coming week; one model's day-10 rain is too soft
+        if (k < 7 && over >= 2 && over * 2 >= vals.length && (!best || over > best.k)) best = { name: p.name, k: over, n: vals.length, day: k }
       })
     }
     const b = best as { name: string; k: number; n: number; day: number } | null
@@ -163,7 +189,7 @@ function wind(d: Briefing): Summary {
   const L = windLevels(d)
   const kindOf = Object.fromEntries(d.points.map((p) => [p.name, p.kind])) as Record<string, Point["kind"]>
   const ev = (d.events ?? []).filter((e) => e.hazard === "wind" && e.points.length)
-    .sort((a, b) => (a.level === b.level ? 0 : a.level === "likely" ? -1 : 1) || b.points[0].peak - a.points[0].peak || a.start.localeCompare(b.start))
+    .sort((a, b) => (isLikely(a) === isLikely(b) ? 0 : isLikely(a) ? -1 : 1) || b.points[0].peak - a.points[0].peak || a.start.localeCompare(b.start))
   for (const e of ev.slice(0, 2)) {
     const p = e.points[0], more = e.points.length - 1
     const where = `${p.name}${more ? ` and ${more} more` : ""}`
@@ -172,11 +198,13 @@ function wind(d: Briefing): Summary {
   if (ev.length) {
     // significant: a likely event at warning strength somewhere, or at advisory strength at
     // several lowland locations at once (widespread outages rather than scattered ones)
-    const severe = (e: (typeof ev)[number]) => e.level === "likely" && (
+    const severe = (e: (typeof ev)[number]) => isLikely(e) && (
       e.points.some((x) => kindOf[x.name] && x.peak >= L.wind_gust_severe_mph[kindOf[x.name]]) ||
       e.points.filter((x) => kindOf[x.name] === "lowland" && x.peak >= L.wind_widespread_mph).length >= L.wind_widespread_points)
-    const e = ev.find(severe) ?? ev[0], p = e.points[0]
-    raise(severe(e) ? "alert" : "watch")
+    // worth watching takes two or more models agreeing (one run alone is listed, not graded)
+    const e = ev.find(severe) ?? ev.find(twoAgree) ?? ev[0], p = e.points[0]
+    if (severe(e)) raise("alert")
+    else if (twoAgree(e)) raise("watch")
     lead = `Gusts to ${Math.round(p.peak)} mph at ${p.name} ${dateRange(e.start, e.end)}`
   }
 
@@ -219,10 +247,12 @@ function wind(d: Briefing): Summary {
   hits.sort((a, b) => b.level - a.level || a.t - b.t)
   for (const h of hits.slice(0, items.length >= 2 ? 1 : 2))
     items.push({ icon: ArrowLeftRight, text: `${h.label} (${pairName(h.g)}), ${day(h.t)}: ${h.models.size} of ${h.n} models` })
+  // a gradient explains the wind rather than measuring it: when most models reach a threshold it
+  // makes the card worth watching, never significant on its own (the gusts decide that)
   const top = hits[0]?.level ?? 0
-  if (top) raise(top >= 2 ? "alert" : "watch")
+  if (top && hits[0].models.size * 2 > hits[0].n) raise("watch")
   const h0 = hits[0]
-  if (h0 && (!lead || (top >= 2 && tone === "alert" && !ev.some((e) => e.level === "likely"))))
+  if (h0 && (!lead || (top >= 2 && tone !== "quiet" && !ev.some(isLikely))))
     lead = `${cap(h0.label)} ${day(h0.t)} (${h0.g.codes?.length === 2 && h0.g.codes.every(Boolean) ? h0.g.codes.join("–") : pairName(h0.g)})`
 
   if (!items.length) items.push({ icon: Wind, text: `No location's gusts reach outage strength (${watchGust(L, "lowland", d.dates[0] ?? "")} mph in the lowlands)` })
@@ -251,10 +281,25 @@ function snow(d: Briefing): Summary {
     }
     const b = best as { pass: string; elev: number; t: number; models: Set<string>; n: number } | null
     if (b) {
+      // snow at the passes is routine all winter: listed, but the snowfall itself sets the tone
       lines.push({ icon: CloudSnow, text: `Snow level reaches ${b.pass} (${b.elev.toLocaleString("en-US")} ft) by ${day(b.t)}: ${b.models.size} of ${b.n} models` })
-      tone = "watch"
-      lead = `Snow level down to ${b.pass} by ${day(b.t)}`
     } else lines.push({ icon: CloudSnow, text: "Snow level stays above the passes for the next 7 days" })
+  }
+  // heavy snow (impacts snow_24h): any lowland or coastal snow is worth watching, likely lowland
+  // snow is significant; at the passes a heavy day is worth watching, a likely one twice the
+  // heavy-snow amount is significant
+  const kindOf = Object.fromEntries(d.points.map((p) => [p.name, p.kind])) as Record<string, Point["kind"]>
+  const snowEv = (d.events ?? []).filter((e) => e.hazard === "snow_24h" && e.points.length && withinDays(d, e.start, 7) && twoAgree(e))
+  const low = snowEv.filter((e) => e.points.some((p) => kindOf[p.name] !== "pass"))
+  const pass = snowEv.filter((e) => e.points.some((p) => kindOf[p.name] === "pass"))
+  const heavy = d.windLevels?.snow_24h?.pass ?? 8
+  const e0 = low.find(isLikely) ?? low[0] ?? pass.find(isLikely) ?? pass[0]
+  if (e0) {
+    const p = e0.points.find((x) => (low.length ? kindOf[x.name] !== "pass" : true)) ?? e0.points[0]
+    lines.unshift({ icon: CloudSnow, text: `${Math.round(p.peak)} in of snow in a day at ${p.name}, ${dateRange(e0.start, e0.end)}: ${Math.round(100 * e0.agreement)}% of ${e0.n_models} models` })
+    const raiseTo: Tone = low.some(isLikely) || pass.some((e) => isLikely(e) && e.points.some((x) => x.peak >= 2 * heavy)) ? "alert" : "watch"
+    tone = raiseTo
+    lead = low.length ? `Lowland snow possible at ${p.name} ${dateRange(e0.start, e0.end)}` : `Heavy snow at ${p.name} ${dateRange(e0.start, e0.end)}`
   }
   const av = d.avalanche
   if (av) {
@@ -263,8 +308,8 @@ function snow(d: Briefing): Summary {
       const top = Math.max(...av.zones.map((z) => z.level))
       const zones = av.zones.filter((z) => z.level === top).length
       lines.push({ icon: MountainSnow, text: `Avalanche danger ${AVY[top] ?? "—"} in ${zones} of ${av.zones.length} zones` })
-      if (top >= 3) { tone = "watch"; lead = `${AVY[top]} avalanche danger in the mountains` }
-      if (top >= 4) tone = "alert"
+      if (top >= 3) { if (tone === "quiet") tone = "watch"; lead ??= `${AVY[top]} avalanche danger in the mountains` }
+      if (top >= 4) { tone = "alert"; lead = `${AVY[top]} avalanche danger in the mountains` }
     }
   }
   return { tab: "snow", title: "Snow & mountains", icon: Snowflake, items: lines, tone, lead }
@@ -284,8 +329,10 @@ function temp(d: Briefing): Summary {
   const mean = ((hi ?? 0) + (lo ?? 0)) / 2
   const lines: Item[] = [{ icon: mean > 1.5 ? ThermometerSun : mean < -1.5 ? ThermometerSnowflake : Thermometer,
                            text: [word(hi, "Highs"), word(lo, "lows")].filter(Boolean).join(", ") + ` over ${w.label.toLowerCase()}` }]
-  const m = Math.max(Math.abs(hi ?? 0), Math.abs(lo ?? 0))
-  const tone: Tone = m >= 8 ? "alert" : m >= 4 ? "watch" : "quiet"
+  // a week's average departure: cold is worth watching from 5° below and significant from 10°
+  // below; warmth from 8° and 12° above (a heat wave), so a run of mild nights stays quiet
+  const cold = Math.max(0, -(hi ?? 0), -(lo ?? 0)), warm = Math.max(0, hi ?? 0, lo ?? 0)
+  const tone: Tone = cold >= 10 || warm >= 12 ? "alert" : cold >= 5 || warm >= 8 ? "watch" : "quiet"
   return { tab: "temp", title: "Temperature", icon: Thermometer, items: lines, tone,
            lead: tone === "quiet" ? undefined : `${word(Math.abs(hi ?? 0) >= Math.abs(lo ?? 0) ? hi : lo, Math.abs(hi ?? 0) >= Math.abs(lo ?? 0) ? "Highs" : "Lows")} this week` }
 }
@@ -322,8 +369,9 @@ function coast(d: Briefing): Summary | null {
   if (tide && tide.h.margin! <= 1) {
     const m = tide.h.margin!
     items.push({ icon: Waves, text: `High tide at ${tide.g.name} ${day(midday(tide.h.time.slice(0, 10)))} ${m <= 0 ? `${Math.abs(m).toFixed(1)} ft over` : `within ${m.toFixed(1)} ft of`} minor flooding` })
-    raise(m <= 0 ? "alert" : "watch")
-    lead ??= `High tide near flood stage at ${tide.g.name}`
+    // a tide at minor flood is worth watching; a foot or more over it is significant
+    if (m <= -1) raise("alert"); else if (m <= 0) raise("watch")
+    if (m <= 0) lead ??= `High tide near flood stage at ${tide.g.name}`
   }
   if (!items.length) items.push({ icon: CircleCheck, text: "No marine warnings, and tides stay well below flood levels" })
   return { tab: "coast", title: "Coast & marine", icon: Anchor, items, tone, lead }
@@ -331,7 +379,10 @@ function coast(d: Briefing): Summary | null {
 const sev = (e: string) => (/hurricane/i.test(e) ? 0 : /storm/i.test(e) && /warning/i.test(e) ? 1 : /gale warning|hazardous seas warning|high surf warning/i.test(e) ? 2 : /warning/i.test(e) ? 3 : 4)
 
 /** The hazard summaries, in tab order. The overview headline and the cards both read these. */
-export const summarize = (d: Briefing): Summary[] => [precip(d), flood(d), wind(d), coast(d), snow(d), temp(d)].filter((x): x is Summary => !!x)
+export const summarize = (d: Briefing): Summary[] => [precip(d), flood(d), wind(d), coast(d), snow(d), temp(d)]
+  .filter((x): x is Summary => !!x)
+  // a quiet card has nothing for the headline to lead with
+  .map((x) => (x.tone === "quiet" ? { ...x, lead: undefined } : x))
 
 /** One summary per hazard tab; each opens its tab. */
 export function HazardStrip({ data, onOpen }: { data: Briefing; onOpen: (tab: HazardTab) => void }) {

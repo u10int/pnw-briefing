@@ -21,6 +21,8 @@ export interface WindLevels {
   wind_gust_mph: ByKind; wind_gust_leaf_mph?: ByKind; wind_gust_severe_mph: ByKind
   wind_widespread_mph: number; wind_widespread_points: number
   leaf_season?: [string, string]; wind_wet_soil_drop_mph?: number
+  /** heavy snow in a day by kind of location (config.yaml impacts.snow_24h) */
+  snow_24h?: Partial<ByKind>
 }
 
 export interface ImpactEvent {

@@ -142,7 +142,9 @@ def events(dates, agree, cfg):
                 "hazard": h, "label": label, "unit": unit,
                 "start": dates[i], "end": dates[j],
                 "points": hits, "agreement": best_frac, "n_models": best_n,
-                "level": "likely" if best_frac >= 0.6 else "possible",
+                # "likely" needs agreement among several models: past the regional models' range
+                # one or two global runs agreeing is a signal, not a likelihood
+                "level": "likely" if best_frac >= 0.6 and best_n >= 3 else "possible",
             })
             i = j + 1
     out.sort(key=lambda e: (e["start"], -e["agreement"]))
