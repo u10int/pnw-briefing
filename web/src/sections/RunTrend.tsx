@@ -33,7 +33,8 @@ export function RunTrendCard({ data, vars }: { data: Briefing; vars: TrendVar[] 
 
   // region rows: the median across the region's locations isn't stored per run, so use the stored
   // region value (built the same way the trends table's is)
-  const rows: Row[] = []
+  // B.C. first (furthest north), then each region
+  const rows: Row[] = data.points.filter((p) => !p.region && w.points?.[p.name]?.[k]).map((p) => ({ key: p.name, name: p.name, vals: w.points![p.name][k]! }))
   for (const r of data.regions) {
     const rv = w.regions[r.id]?.[k]
     const pts = data.points.filter((p) => p.region === r.id && w.points?.[p.name]?.[k])
@@ -41,7 +42,6 @@ export function RunTrendCard({ data, vars }: { data: Briefing; vars: TrendVar[] 
     rows.push({ key: r.id, name: r.name, group: true, vals: (rv ?? []).map((x) => (x == null ? null : { median: x, lo: x, hi: x, n: 0 })) })
     for (const p of pts) rows.push({ key: p.name, name: p.name, region: r.id, vals: w.points![p.name][k]! })
   }
-  for (const p of data.points.filter((p) => !p.region && w.points?.[p.name]?.[k])) rows.push({ key: p.name, name: p.name, vals: w.points![p.name][k]! })
 
   // each cell is shaded by how it moved from the briefing before: the up colour (wetter, stronger,
   // warmer) or the down colour, deeper the bigger the move; the first column and small moves stay plain
