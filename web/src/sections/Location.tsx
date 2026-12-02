@@ -1,5 +1,6 @@
 import * as React from "react"
 import { Area, Bar, CartesianGrid, ComposedChart, ErrorBar, Line, LineChart, XAxis, YAxis } from "recharts"
+import { pointGroups } from "@/lib/points"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -19,13 +20,8 @@ import { locationPath } from "@/lib/locpage"
 const ENS_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"]
 
 export function LocationPicker({ data, value, onChange }: { data: Briefing; value: string; onChange: (v: string) => void }) {
-  // locations outside the comparison regions (e.g. Vancouver BC) are listed last
-  const others = data.points.filter((p) => !data.regions.some((r) => r.id === p.region))
-  const zones = [...new Set(others.map((p) => p.zone ?? "Other locations"))]
-  const groups = [
-    ...data.regions.map((r) => ({ r: { id: r.id, name: r.name }, pts: data.points.filter((p) => p.region === r.id) })),
-    ...zones.map((z) => ({ r: { id: `zone:${z}`, name: z }, pts: others.filter((p) => (p.zone ?? "Other locations") === z) })),
-  ]
+  // north to south: the B.C. locations, then each region
+  const groups = pointGroups(data).map((g) => ({ r: { id: g.id, name: g.name }, pts: g.pts }))
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger className="w-[220px] bg-card" aria-label="Location">

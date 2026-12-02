@@ -179,6 +179,8 @@ export function TrendsCard({ data, onOpen, onLocation }: { data: Briefing; onOpe
     const g = groups.find((x) => x.key === z) ?? (groups.push({ key: z, name: z, rid: `zone:${z}`, points: [] }), groups[groups.length - 1])
     g.points.push(p.name)
   }
+  // north to south: the B.C. zones ahead of the regions
+  groups.sort((a, b) => Number(!a.rid.startsWith("zone:")) - Number(!b.rid.startsWith("zone:")))
   const allOpen = groups.every((g) => open.has(g.key))
 
   // one scale per column across the region rows, so the bars compare between regions

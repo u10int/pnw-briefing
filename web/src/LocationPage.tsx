@@ -1,5 +1,7 @@
 import * as React from "react"
 import { ArrowLeft, ChevronRight, ExternalLink, Map as MapIcon } from "lucide-react"
+import { pointGroups } from "@/lib/points"
+import { orderPoints } from "@/lib/points"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -30,7 +32,7 @@ export default function LocationPage() {
   React.useEffect(() => {
     fetch("data/briefing.json", { cache: "no-cache" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`briefing.json returned ${r.status}`))))
-      .then((d: Briefing) => setData(d))
+      .then((d: Briefing) => setData(orderPoints(d)))
       .catch((e) => setError(String(e.message ?? e)))
     const back = () => setSlug(slugFromAddress())
     window.addEventListener("popstate", back)
@@ -72,16 +74,16 @@ export default function LocationPage() {
 
 /** Every location, by region (the page with no location in its address). */
 function LocationIndex({ data, onLocation }: { data: Briefing; onLocation: (n: string) => void }) {
-  const groups = [...new Set(data.points.map((p) => (p.region ? data.regions.find((r) => r.id === p.region)?.name : p.zone) ?? "Other locations"))]
+  const groups = pointGroups(data)
   return (
     <>
       <h1 className="text-3xl font-semibold tracking-tight">Locations</h1>
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {groups.map((g) => (
-          <div key={g}>
-            <h2 className="mb-2 text-sm font-medium text-muted-foreground">{g}</h2>
+          <div key={g.id}>
+            <h2 className="mb-2 text-sm font-medium text-muted-foreground">{g.name}</h2>
             <ul className="space-y-1">
-              {data.points.filter((p) => ((p.region ? data.regions.find((r) => r.id === p.region)?.name : p.zone) ?? "Other locations") === g).map((p) => (
+              {g.pts.map((p) => (
                 <li key={p.name}><a href={locationPath(p.name)} onClick={(e) => { e.preventDefault(); onLocation(p.name) }} className="hover:underline">{p.name}</a></li>
               ))}
             </ul>

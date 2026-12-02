@@ -1,5 +1,6 @@
 import * as React from "react"
 import { Check, Link as LinkIcon } from "lucide-react"
+import { orderPoints } from "@/lib/points"
 
 import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -20,7 +21,7 @@ export default function MapPage() {
   React.useEffect(() => {
     fetch("data/briefing.json", { cache: "no-cache" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`briefing.json returned ${r.status}`))))
-      .then((d: Briefing) => setData(d))
+      .then((d: Briefing) => setData(orderPoints(d)))
       .catch((e) => setError(String(e.message ?? e)))
   }, [])
 

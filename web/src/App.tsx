@@ -1,6 +1,7 @@
 import * as React from "react"
 
 import { Anchor, CloudRain, Flame, MapIcon, MapPin, MountainSnow, Telescope, Thermometer, Waves, Wind } from "lucide-react"
+import { orderPoints } from "@/lib/points"
 
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -182,10 +183,10 @@ export default function App() {
   React.useEffect(() => {
     // A self-contained copy carries its data inline; the site fetches it from data/.
     const inline = (window as unknown as { __BRIEFING__?: Briefing }).__BRIEFING__
-    if (inline) { setData(inline); return }
+    if (inline) { setData(orderPoints(inline)); return }
     fetch("data/briefing.json", { cache: "no-cache" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`briefing.json returned ${r.status}`))))
-      .then((d: Briefing) => { setData(d); document.title = `${d.meta.title}, ${new Date(d.meta.issued).toLocaleDateString("en-US", { month: "long", day: "numeric" })}` })
+      .then((d: Briefing) => { setData(orderPoints(d)); document.title = `${d.meta.title}, ${new Date(d.meta.issued).toLocaleDateString("en-US", { month: "long", day: "numeric" })}` })
       .catch((e) => setError(String(e.message ?? e)))
   }, [])
 

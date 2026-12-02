@@ -1,5 +1,6 @@
 import * as React from "react"
 import { DayHead } from "@/components/DayHead"
+import { pointGroups } from "@/lib/points"
 import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts"
 import { ChevronDown, ChevronRight } from "lucide-react"
 
@@ -676,10 +677,7 @@ export function OddsCard({ data, vars, title = "Odds of impacts" }: { data: Brie
   const [thrSel, setThr] = React.useState<Record<string, number>>({})
   if (!sources.length) return null
   const src = sources.includes(srcSel) ? srcSel : sources[0]
-  const groups = [
-    ...data.regions.map((r) => ({ name: r.name, pts: data.points.filter((p) => p.region === r.id) })),
-    { name: "Other locations", pts: data.points.filter((p) => !data.regions.some((r) => r.id === p.region)) },
-  ].filter((g) => g.pts.length)
+  const groups = pointGroups(data)
 
   // the table's rows and columns for the chosen source
   let dates: string[], cell: (name: string, i: number) => N, thrText: (name: string) => string | null, what: React.ReactNode, note: React.ReactNode
@@ -1353,10 +1351,7 @@ function CpcKey() {
 export function OutlooksCard({ data }: { data: Briefing }) {
   const o = data.outlooks
   if (!o || (!o.ero && !o.cpc)) return null
-  const groupsAll = [
-    ...data.regions.map((r) => ({ name: r.name, pts: data.points.filter((p) => p.region === r.id).map((p) => p.name) })),
-    { name: "Other locations", pts: data.points.filter((p) => !data.regions.some((r) => r.id === p.region)).map((p) => p.name) },
-  ].filter((g) => g.pts.length)
+  const groupsAll = pointGroups(data).map((g) => ({ name: g.name, pts: g.pts.map((p) => p.name) }))
   const today = data.dates[0]
   const dayIso = (d: number) => {
     const t = new Date(`${today}T12:00:00`)
