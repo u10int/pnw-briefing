@@ -1,5 +1,6 @@
 import * as React from "react"
 import { ChevronRight } from "lucide-react"
+import { groupOf, matrixGroups } from "@/lib/points"
 
 import { Takeaway } from "@/components/Takeaway"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -31,16 +32,23 @@ export function RunTrendCard({ data, vars }: { data: Briefing; vars: TrendVar[] 
   if (!w || !k) return null
   const nr = w.runs.length
 
-  // region rows: the median across the region's locations isn't stored per run, so use the stored
-  // region value (built the same way the trends table's is)
-  // B.C. first (furthest north), then each region
-  const rows: Row[] = data.points.filter((p) => !p.region && w.points?.[p.name]?.[k]).map((p) => ({ key: p.name, name: p.name, vals: w.points![p.name][k]! }))
-  for (const r of data.regions) {
-    const rv = w.regions[r.id]?.[k]
-    const pts = data.points.filter((p) => p.region === r.id && w.points?.[p.name]?.[k])
+  // a row per group (Southwest B.C., then each region), then its locations. Group rows use the
+  // stored group value (built the same way the trends table's is); older briefings without a B.C.
+  // group get the mean of its locations' medians
+  const rows: Row[] = []
+  for (const g of matrixGroups(data)) {
+    const pts = data.points.filter((p) => groupOf(p) === g.id && w.points?.[p.name]?.[k])
     if (!pts.length) continue
-    rows.push({ key: r.id, name: r.name, group: true, vals: (rv ?? []).map((x) => (x == null ? null : { median: x, lo: x, hi: x, n: 0 })) })
-    for (const p of pts) rows.push({ key: p.name, name: p.name, region: r.id, vals: w.points![p.name][k]! })
+    const stored = w.regions[g.id]?.[k]
+    const vals = stored ? stored.map((x) => (x == null ? null : { median: x, lo: x, hi: x, n: 0 }))
+      : w.runs.map((_, i) => {
+          const xs = pts.map((p) => w.points![p.name][k]![i]?.median).filter((x): x is number => x != null)
+          if (!xs.length) return null
+          const m = xs.reduce((a, b) => a + b, 0) / xs.length
+          return { median: m, lo: m, hi: m, n: 0 }
+        })
+    rows.push({ key: g.id, name: g.name, group: true, vals })
+    for (const p of pts) rows.push({ key: p.name, name: p.name, region: g.id, vals: w.points![p.name][k]! })
   }
 
   // each cell is shaded by how it moved from the briefing before: the up colour (wetter, stronger,

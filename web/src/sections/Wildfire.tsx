@@ -1,5 +1,6 @@
 import * as React from "react"
 import { contrastTextColor } from "@/lib/contrast"
+import { groupOf, matrixGroups } from "@/lib/points"
 import { DayHead } from "@/components/DayHead"
 import { AlertBadge } from "@/sections/Alerts"
 import { ExternalLink, Flame } from "lucide-react"
@@ -217,8 +218,8 @@ export function FireWeatherByDayCard({ data }: { data: Briefing }) {
     [p.name, model ? modelDays(model, p.name, FKEY[v], nd) : stats[p.name].map((s) => s.med)])) as Record<string, N[]>
   const pickOf = (xs: N[]) => { const ys = xs.filter((x): x is number => x != null); return ys.length ? (lowIsBad ? Math.min(...ys) : Math.max(...ys)) : null }
   const rows: MatrixRow[] = [
-    ...data.regions.map((r) => { const days = regionDays(data, r.id, byPoint, lowIsBad ? "min" : "max"); return { name: r.name, group: true, region: r.id, days, lead: pickOf(days) } }),
-    ...data.points.map((p) => ({ name: p.name, point: p.name, region: p.region ?? undefined, days: byPoint[p.name], lead: pickOf(byPoint[p.name]) })),
+    ...matrixGroups(data).map((r) => { const days = regionDays(data, r.id, byPoint, lowIsBad ? "min" : "max"); return { name: r.name, group: true, region: r.id, days, lead: pickOf(days) } }),
+    ...data.points.map((p) => ({ name: p.name, point: p.name, region: groupOf(p), days: byPoint[p.name], lead: pickOf(byPoint[p.name]) })),
   ]
   const fmt = (x: N) => (x == null ? "–" : v === "rh" ? `${Math.round(x)}%` : String(Math.round(x)))
   const tip = (r: MatrixRow, k: number) => {

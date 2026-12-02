@@ -21,3 +21,15 @@ export function pointGroups(data: Briefing): { id: string; name: string; pts: Po
     ...data.regions.map((r) => ({ id: r.id, name: r.name, pts: data.points.filter((p) => p.region === r.id) })),
   ].filter((g) => g.pts.length)
 }
+
+/** The B.C. group's id, where a region id would go. */
+export const OTHER_ID = "other"
+/** The group a location belongs to: its region, or the B.C. group. */
+export const groupOf = (p: Point) => p.region ?? OTHER_ID
+/** The groups the per-location matrices use, north to south: Southwest B.C., then the regions. */
+export function matrixGroups(data: Briefing): { id: string; name: string; short: string }[] {
+  return [
+    ...(data.points.some((p) => !p.region) ? [{ id: OTHER_ID, name: OTHER_GROUP, short: "SW BC" }] : []),
+    ...data.regions.map((r) => ({ id: r.id, name: r.name, short: r.short })),
+  ]
+}

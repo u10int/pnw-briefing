@@ -1,6 +1,7 @@
 import * as React from "react"
 
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { groupOf, matrixGroups } from "@/lib/points"
 import { dayOf, extreme, Takeaway } from "@/components/Takeaway"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { GUST, type Ramp, WIND } from "@/lib/ramps"
@@ -32,8 +33,8 @@ export function WindByDayCard({ data, switcher }: { data: Briefing; switcher?: R
   const byPoint = Object.fromEntries(data.points.map((p) =>
     [p.name, model ? modelDays(model, p.name, KEY[v], nd) : stats[p.name].map((s) => s.med)])) as Record<string, N[]>
   const rows: MatrixRow[] = [
-    ...data.regions.map((r) => { const days = regionDays(data, r.id, byPoint, "max"); return { name: r.name, group: true, region: r.id, days, lead: peak(days) } }),
-    ...data.points.map((p) => ({ name: p.name, point: p.name, region: p.region ?? undefined, days: byPoint[p.name], lead: peak(byPoint[p.name]) })),
+    ...matrixGroups(data).map((r) => { const days = regionDays(data, r.id, byPoint, "max"); return { name: r.name, group: true, region: r.id, days, lead: peak(days) } }),
+    ...data.points.map((p) => ({ name: p.name, point: p.name, region: groupOf(p), days: byPoint[p.name], lead: peak(byPoint[p.name]) })),
   ]
   const span = model ? Math.min(model.days, nd) : nd
   const top = extreme(rows.map((r) => ({ ...r, lead: peak(r.days.slice(0, span)) })), false, span)

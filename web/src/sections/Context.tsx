@@ -1,6 +1,6 @@
 import * as React from "react"
 import { DayHead } from "@/components/DayHead"
-import { pointGroups } from "@/lib/points"
+import { groupOf, matrixGroups, OTHER_ID, pointGroups } from "@/lib/points"
 import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts"
 import { ChevronDown, ChevronRight } from "lucide-react"
 
@@ -128,10 +128,24 @@ export function ObservedCard({ data }: { data: Briefing }) {
   const w7 = o.windows.find((w) => w.days === 7), w30 = o.windows.find((w) => w.days === 30)
   if (!w7 || !w30) return null
   const missing = [...new Set([...w7.missingDays, ...w30.missingDays])]
-  const rows: { name: string; group?: boolean; s7: typeof w7.points[string]; s30: typeof w30.points[string] }[] = [
-    ...data.regions.map((r) => ({ name: r.name, group: true, s7: w7.regions[r.id], s30: w30.regions[r.id] })),
-    ...data.points.map((p) => ({ name: p.name, s7: w7.points[p.name], s30: w30.points[p.name] })),
-  ]
+  // a row per group (Southwest B.C., then each region), then its locations. Regions average every
+  // grid cell in them; the B.C. group, with no analysis area, averages its locations
+  type S = typeof w7.points[string]
+  const avg = (ss: (S | undefined)[]): S | undefined => {
+    const xs = ss.filter((x): x is S => x?.obs != null)
+    if (!xs.length) return undefined
+    const m = (f: (x: S) => number | null | undefined) => { const v = xs.map(f).filter((y): y is number => y != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null }
+    const obs = m((x) => x.obs), normal = m((x) => x.normal)
+    return { obs, normal, pct: obs != null && normal ? (100 * obs) / normal : null }
+  }
+  const rows: { name: string; group?: boolean; s7: S | undefined; s30: S | undefined }[] = matrixGroups(data).flatMap((g) => {
+    const pts = data.points.filter((p) => groupOf(p) === g.id)
+    const own = g.id === OTHER_ID
+    return [
+      { name: g.name, group: true, s7: own ? avg(pts.map((p) => w7.points[p.name])) : w7.regions[g.id], s30: own ? avg(pts.map((p) => w30.points[p.name])) : w30.regions[g.id] },
+      ...pts.map((p) => ({ name: p.name, s7: w7.points[p.name], s30: w30.points[p.name] })),
+    ]
+  })
   const src = data.maps.observed ? (data.maps.observed.startsWith("data:") ? data.maps.observed : `data/${data.maps.observed}`) : null
   return (
     <Card>

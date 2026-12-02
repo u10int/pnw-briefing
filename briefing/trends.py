@@ -53,7 +53,7 @@ def _stats(xs):
 
 
 def _window(doc, cols, names, partial_first=False):
-    """{"points": {name: {var: stats}}, "regions": {rid or "zone:<name>": {var: stats}}}."""
+    """{"points": {name: {var: stats}}, "regions": {rid or "other": {var: stats}}}."""
     mv = _model_values(doc, cols, names, partial_first)
     pts = {n: {} for n in names}
     regs = {}
@@ -63,11 +63,10 @@ def _window(doc, cols, names, partial_first=False):
             s = _stats([v[n] for v in mv[var].values() if n in v])
             if s:
                 pts[n][var] = s
-        # regions, then a group per zone for locations outside every region (e.g. Southwest BC),
-        # keyed "zone:<name>"
+        # regions, then one group for the locations outside every region (the B.C. ones, the
+        # page's "Southwest B.C."), keyed "other"
         groups = [(r["id"], lambda n, rid=r["id"]: kind[n].get("region") == rid) for r in doc["regions"]]
-        groups += [(f"zone:{z}", lambda n, z=z: not kind[n].get("region") and kind[n].get("zone") == z)
-                   for z in dict.fromkeys(kind[n].get("zone") for n in names if not kind[n].get("region") and kind[n].get("zone"))]
+        groups += [("other", lambda n: not kind[n].get("region"))]
         for gid, inside in groups:
             members = [n for n in names if inside(n) and kind[n]["kind"] in spec["kinds"]]
             per_model = []

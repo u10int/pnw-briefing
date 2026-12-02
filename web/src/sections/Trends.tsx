@@ -1,5 +1,6 @@
 import * as React from "react"
 import { ArrowDownRight, ArrowUpRight, ChevronRight, ChevronsUpDown } from "lucide-react"
+import { groupOf, matrixGroups } from "@/lib/points"
 
 import { pctColor } from "@/components/Delta"
 import { Button } from "@/components/ui/button"
@@ -170,17 +171,9 @@ export function TrendsCard({ data, onOpen, onLocation }: { data: Briefing; onOpe
   const c = data.change?.trends?.windows.find((x) => x.days === w.days)
   const h = data.trendHistory?.windows.find((x) => x.days === w.days)
 
-  // `rid` keys the group's own row: a region id, or "zone:<name>" for locations outside every region
-  const groups: { key: string; name: string; rid: string; points: string[] }[] = data.regions.map((r) => ({
-    key: r.id, name: r.name, rid: r.id, points: data.points.filter((p) => p.region === r.id).map((p) => p.name),
-  }))
-  for (const p of data.points.filter((p) => !p.region)) {
-    const z = p.zone ?? "Other"
-    const g = groups.find((x) => x.key === z) ?? (groups.push({ key: z, name: z, rid: `zone:${z}`, points: [] }), groups[groups.length - 1])
-    g.points.push(p.name)
-  }
-  // north to south: the B.C. zones ahead of the regions
-  groups.sort((a, b) => Number(!a.rid.startsWith("zone:")) - Number(!b.rid.startsWith("zone:")))
+  // a group per row: Southwest B.C. ("other"), then each region, north to south
+  const groups = matrixGroups(data).map((g) => ({ key: g.id, name: g.name, rid: g.id, points: data.points.filter((p) => groupOf(p) === g.id).map((p) => p.name) }))
+    .filter((g) => g.points.length)
   const allOpen = groups.every((g) => open.has(g.key))
 
   // one scale per column across the region rows, so the bars compare between regions

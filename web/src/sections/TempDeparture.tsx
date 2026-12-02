@@ -1,6 +1,7 @@
 import * as React from "react"
 
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { groupOf, matrixGroups } from "@/lib/points"
 import { Takeaway } from "@/components/Takeaway"
 import { extreme } from "@/components/Takeaway"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -65,8 +66,8 @@ export function TempDepartureCard({ data }: { data: Briefing }) {
   })) as Record<string, N[]>
   const lead = (days: N[]) => mean(days.slice(0, w.days))
   const rows: MatrixRow[] = [
-    ...data.regions.map((r) => { const days = regionDays(data, r.id, byPoint); return { name: r.name, group: true, region: r.id, days, lead: lead(days) } }),
-    ...data.points.map((p) => ({ name: p.name, point: p.name, region: p.region ?? undefined, days: byPoint[p.name], lead: lead(byPoint[p.name]) })),
+    ...matrixGroups(data).map((r) => { const days = regionDays(data, r.id, byPoint); return { name: r.name, group: true, region: r.id, days, lead: lead(days) } }),
+    ...data.points.map((p) => ({ name: p.name, point: p.name, region: groupOf(p), days: byPoint[p.name], lead: lead(byPoint[p.name]) })),
   ]
   const hi = extreme(rows), lo = extreme(rows, true)
   const fmtT = (x: number) => show === "dep" ? signed(x) : deg(x)

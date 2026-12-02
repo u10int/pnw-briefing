@@ -1,5 +1,6 @@
 import * as React from "react"
 import { ChevronRight } from "lucide-react"
+import { groupOf } from "@/lib/points"
 import { contrastTextColor } from "@/lib/contrast"
 import { DayHead } from "@/components/DayHead"
 
@@ -110,9 +111,9 @@ export function skillWeights(data: Briefing, kind: "precip" | "temp"): Skill | n
   return { weight: (m, k) => at[m]?.[leadGroup(k)] ?? 1, kind, days: v.nDays, from: v.from, to: v.to, table: table.filter((t) => Object.keys(t.w).length) }
 }
 
-/** Mean (or max, or min) across a region's locations, per day. */
+/** Mean (or max, or min) across a region's locations (or the B.C. group's, "other"), per day. */
 export function regionDays(data: Briefing, region: string, byPoint: Record<string, N[]>, how: "mean" | "max" | "min" = "mean"): N[] {
-  const names = data.points.filter((p) => p.region === region).map((p) => p.name)
+  const names = data.points.filter((p) => groupOf(p) === region).map((p) => p.name)
   return data.dates.map((_, k) => {
     const xs = names.map((n) => byPoint[n]?.[k]).filter(finite)
     if (!xs.length) return null
@@ -238,11 +239,12 @@ export function DayMatrix({ dates, rows, leadHead, leadSub, style, fmt, tip, dim
   const narrow = useNarrow()
   const [open, setOpen] = React.useState<Set<string>>(new Set())
   const grouped = narrow && rows.some((r) => r.group && r.region) && rows.some((r) => !r.group && r.region)
-  // on a phone: each region row, then its locations once opened; elsewhere as given. Locations in no
-  // region (the B.C. ones) have no row to open, so they lead (they're furthest north), always shown.
-  const shown = !grouped ? rows : [
-    ...rows.filter((r) => !r.group && !r.region),
-    ...rows.filter((r) => r.group).flatMap((g) => [g, ...(open.has(g.region!) ? rows.filter((r) => !r.group && r.region === g.region) : [])]),
+  // each group's row (Southwest B.C., then each region), then its locations; on a phone the
+  // locations show once their group is opened. Anything in no group follows.
+  const groupIds = new Set(rows.filter((r) => r.group && r.region).map((r) => r.region))
+  const shown = [
+    ...rows.filter((r) => r.group).flatMap((g) => [g, ...(!grouped || open.has(g.region!) ? rows.filter((r) => !r.group && r.region === g.region) : [])]),
+    ...rows.filter((r) => !r.group && !groupIds.has(r.region)),
   ]
   const toggle = (id: string) => setOpen((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
   return (
