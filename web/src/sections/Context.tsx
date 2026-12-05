@@ -1,5 +1,6 @@
 import * as React from "react"
 import { DayHead } from "@/components/DayHead"
+import { GROUP_TOP } from "@/sections/DayMatrix"
 import { groupOf, matrixGroups, pointGroups } from "@/lib/points"
 import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts"
 import { ChevronDown, ChevronRight } from "lucide-react"
@@ -182,8 +183,8 @@ export function ObservedCard({ data }: { data: Briefing }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((r) => (
-                  <TableRow key={r.name} className={r.group ? "bg-muted/40 font-medium" : ""}>
+                {rows.map((r, i) => (
+                  <TableRow key={r.name} className={`${r.group ? "bg-muted/40 font-medium" : ""} ${r.group && i > 0 ? GROUP_TOP : ""}`}>
                     <TableCell className={`sticky left-0 z-10 ${r.group ? "bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))]" : "bg-card"}`}>{r.name}</TableCell>
                     <TableCell className="text-right tabular-nums">{inch(r.s7?.obs ?? null, 2)}</TableCell>
                     <TableCell className="text-right tabular-nums" style={pctCell(r.s7?.pct ?? null)}>{r.s7?.pct == null ? "–" : Math.round(r.s7.pct)}</TableCell>

@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ptDay } from "@/lib/format"
-import { useNarrow } from "@/sections/DayMatrix"
+import { GROUP_TOP, useNarrow } from "@/sections/DayMatrix"
 import { Chg, FLAT, fmt, fmtU, UP_COLOR } from "@/sections/Trends"
 import type { Briefing, TrendStat, TrendVar } from "@/types"
 
@@ -113,8 +113,8 @@ export function RunTrendCard({ data, vars }: { data: Briefing; vars: TrendVar[] 
               </tr>
             </thead>
             <tbody>
-              {shown.map((r) => (
-                <tr key={r.key} className={r.group ? "bg-muted/50" : ""}>
+              {shown.map((r, i) => (
+                <tr key={r.key} className={`${r.group ? "bg-muted/50" : ""} ${r.group && i > 0 ? GROUP_TOP : ""}`}>
                   <th scope="row" className={`sticky left-0 z-10 border-t px-2 py-1.5 text-left whitespace-nowrap ${r.group ? "bg-[color-mix(in_srgb,var(--muted)_50%,var(--card))] font-semibold" : "bg-card font-normal"} ${narrow && r.region ? "pl-5" : ""}`}>
                     {narrow && r.group ? (
                       <button type="button" aria-expanded={open.has(r.key)} onClick={() => toggle(r.key)} className="inline-flex items-center gap-1">

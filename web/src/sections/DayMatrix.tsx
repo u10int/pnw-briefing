@@ -196,6 +196,9 @@ export function RampStrip({ ramp, range, unit = "", from, extra }: { ramp: Ramp;
 
 /** The divider after a multi-day summary column (the total, peak or average before the days). */
 export const SUMMARY_COL = "border-r-[3px] border-r-foreground/30"
+/** The top edge of each group's row after the first (Southwest B.C., a region, the Cascades), on
+ *  every cell so sticky cells keep it: where a new section of a location table starts. */
+export const GROUP_TOP = "[&>*]:border-t-2 [&>*]:border-t-foreground/30"
 
 export interface MatrixRow { name: string; group?: boolean; point?: string; region?: string; days: N[]; lead: N }
 
@@ -264,8 +267,8 @@ export function DayMatrix({ dates, rows, leadHead, leadSub, style, fmt, tip, dim
           </tr>
         </thead>
         <tbody>
-          {shown.map((r) => (
-            <tr key={r.name} className={`border-b last:border-b-0 ${r.group ? "font-medium" : ""}`}>
+          {shown.map((r, i) => (
+            <tr key={r.name} className={`border-b last:border-b-0 ${r.group ? "font-medium" : ""} ${r.group && i > 0 ? GROUP_TOP : ""}`}>
               <td className={`sticky left-0 z-10 px-2 py-1 whitespace-nowrap ${r.group ? "bg-muted" : "bg-card"} ${grouped && !r.group ? "pl-5" : ""}`}>
                 {r.point ? <button type="button" onClick={() => openLocation(r.point!)} className="rounded text-left hover:underline focus-visible:outline-2 focus-visible:outline-ring">{r.name}</button>
                   : grouped && r.region ? (

@@ -1,5 +1,6 @@
 import * as React from "react"
 import { ArrowDownRight, ArrowUpRight, ChevronRight, ChevronsUpDown } from "lucide-react"
+import { GROUP_TOP } from "@/sections/DayMatrix"
 import { groupOf, matrixGroups } from "@/lib/points"
 
 import { pctColor } from "@/components/Delta"
@@ -236,9 +237,9 @@ export function TrendsCard({ data, onOpen, onLocation }: { data: Briefing; onOpe
                 ))}
               </tr>
             </thead>
-            {groups.map((g) => (
+            {groups.map((g, gi) => (
               <tbody key={g.key} className="border-b last:border-b-0">
-                <tr className="cursor-pointer bg-[color-mix(in_srgb,var(--muted)_50%,var(--card))] hover:bg-muted" onClick={() => toggle(g.key)}>
+                <tr className={`cursor-pointer bg-[color-mix(in_srgb,var(--muted)_50%,var(--card))] hover:bg-muted ${gi > 0 ? GROUP_TOP : ""}`} onClick={() => toggle(g.key)}>
                   <th scope="row" className="sticky left-0 z-10 bg-inherit py-2 pr-3 pl-1 text-left align-top font-semibold">
                     <button type="button" aria-expanded={open.has(g.key)} onClick={(e) => { e.stopPropagation(); toggle(g.key) }}
                       className="inline-flex items-center gap-1 rounded text-left focus-visible:outline-2 focus-visible:outline-ring">
