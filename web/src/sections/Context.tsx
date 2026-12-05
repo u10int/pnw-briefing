@@ -1,6 +1,6 @@
 import * as React from "react"
 import { DayHead } from "@/components/DayHead"
-import { groupOf, matrixGroups, OTHER_ID, pointGroups } from "@/lib/points"
+import { groupOf, matrixGroups, pointGroups } from "@/lib/points"
 import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts"
 import { ChevronDown, ChevronRight } from "lucide-react"
 
@@ -128,8 +128,8 @@ export function ObservedCard({ data }: { data: Briefing }) {
   const w7 = o.windows.find((w) => w.days === 7), w30 = o.windows.find((w) => w.days === 30)
   if (!w7 || !w30) return null
   const missing = [...new Set([...w7.missingDays, ...w30.missingDays])]
-  // a row per group (Southwest B.C., then each region), then its locations. Regions average every
-  // grid cell in them; the B.C. group, with no analysis area, averages its locations
+  // a row per group, then its locations. Regions average every grid cell in them; Southwest B.C.
+  // and the Cascades, with no analysis area, average their locations
   type S = typeof w7.points[string]
   const avg = (ss: (S | undefined)[]): S | undefined => {
     const xs = ss.filter((x): x is S => x?.obs != null)
@@ -140,7 +140,7 @@ export function ObservedCard({ data }: { data: Briefing }) {
   }
   const rows: { name: string; group?: boolean; s7: S | undefined; s30: S | undefined }[] = matrixGroups(data).flatMap((g) => {
     const pts = data.points.filter((p) => groupOf(p) === g.id)
-    const own = g.id === OTHER_ID
+    const own = !data.regions.some((r) => r.id === g.id)   // Southwest B.C., the Cascades
     return [
       { name: g.name, group: true, s7: own ? avg(pts.map((p) => w7.points[p.name])) : w7.regions[g.id], s30: own ? avg(pts.map((p) => w30.points[p.name])) : w30.regions[g.id] },
       ...pts.map((p) => ({ name: p.name, s7: w7.points[p.name], s30: w30.points[p.name] })),

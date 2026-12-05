@@ -20,7 +20,7 @@ from .change import full_dates
 # key: daily series; agg: over the window; kinds: locations a region's value uses; combine: across them
 SPECS = {
     "precip": {"key": "precipitation_sum", "agg": "sum", "kinds": ("lowland", "coast", "pass"), "combine": "mean"},
-    "snow": {"key": "snowfall_sum", "agg": "sum", "kinds": ("pass",), "combine": "mean"},
+    "snow": {"key": "snowfall_sum", "agg": "sum", "kinds": ("lowland", "coast", "pass"), "combine": "mean"},
     "gust": {"key": "wind_gusts_10m_max", "agg": "max", "kinds": ("lowland", "coast"), "combine": "max"},
     "tmax": {"key": "temperature_2m_max", "agg": "mean", "kinds": ("lowland", "coast"), "combine": "mean", "whole": True},
     "tmin": {"key": "temperature_2m_min", "agg": "mean", "kinds": ("lowland", "coast"), "combine": "mean", "whole": True},
@@ -63,12 +63,16 @@ def _window(doc, cols, names, partial_first=False):
             s = _stats([v[n] for v in mv[var].values() if n in v])
             if s:
                 pts[n][var] = s
-        # regions, then one group for the locations outside every region (the B.C. ones, the
-        # page's "Southwest B.C."), keyed "other"
-        groups = [(r["id"], lambda n, rid=r["id"]: kind[n].get("region") == rid) for r in doc["regions"]]
+        # each region's lowland and coast locations, the Cascades passes (in a region, kind pass) as
+        # their own group, and the locations outside every region (the B.C. ones, the page's
+        # "Southwest B.C."), keyed "other" — the groups the page's tables use
+        pass_ = lambda n: kind[n]["kind"] == "pass"
+        groups = [(r["id"], lambda n, rid=r["id"]: kind[n].get("region") == rid and not pass_(n)) for r in doc["regions"]]
+        groups += [("cascades", lambda n: bool(kind[n].get("region")) and pass_(n))]
         groups += [("other", lambda n: not kind[n].get("region"))]
         for gid, inside in groups:
-            members = [n for n in names if inside(n) and kind[n]["kind"] in spec["kinds"]]
+            # the Cascades group is all passes: every value comes from them
+            members = [n for n in names if inside(n) and (gid == "cascades" or kind[n]["kind"] in spec["kinds"])]
             per_model = []
             for v in mv[var].values():
                 xs = [v[n] for n in members if n in v]

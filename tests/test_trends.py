@@ -24,7 +24,8 @@ def test_points_and_regions():
     assert w3["points"]["Pass"]["snow"]["n"] == 1                   # B stops after day 2
     r = w2["regions"]["wwa"]
     assert (r["gust"]["lo"], r["gust"]["hi"]) == (35, 45)          # the strongest lowland/coastal gust in each model
-    assert r["snow"]["median"] == 1.5                              # passes only
+    assert "snow" not in r                                         # no lowland snow series here
+    assert w2["regions"]["cascades"]["snow"]["median"] == 1.5      # the passes are their own group
     assert r["tmax"]["median"] == 50                               # lowland and coastal average
 
 
@@ -34,7 +35,7 @@ def test_compare_same_dates():
     w = trends.compare(DOC, prev, WINS)["windows"][0]
     assert w["overlapDays"] == 2
     assert w["points"]["Pass"]["snow"] == {"now": 1.5, "prev": 0.0, "delta": 1.5}
-    assert w["regions"]["wwa"]["snow"]["delta"] == 1.5
+    assert w["regions"]["cascades"]["snow"]["delta"] == 1.5
 
 
 def test_other_group_for_locations_outside_regions():
@@ -54,7 +55,7 @@ def test_history_over_shared_dates():
     h = trends.history(now, [older, newer], WINS, min_share=0.3)["windows"][0]
     # 48 h window is 11/7-11/8; the older run only covers 11/7, so all three use just 11/7
     assert (h["from"], h["to"], h["nDays"]) == ("2026-11-07", "2026-11-07", 1)
-    assert h["regions"]["wwa"]["snow"] == [2.0, 3.0, 0.5]       # today: median of A 1 and B 0
+    assert h["regions"]["cascades"]["snow"] == [2.0, 3.0, 0.5]       # today: median of A 1 and B 0
     h2 = trends.history(now, [older, newer], WINS, min_share=0.75)["windows"][0]
     assert len(h2["runs"]) == 2                                  # the older run shares too few dates
 
