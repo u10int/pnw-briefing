@@ -1078,12 +1078,16 @@ function DepthLine({ h, max }: { h?: { depth: N[] }; max: number }) {
   const line = xs.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")
   const area = `${line}L${x(xs[xs.length - 1][0]).toFixed(1)},${H}L${x(xs[0][0]).toFixed(1)},${H}Z`
   const [li, lv] = xs[xs.length - 1]
+  // the line stretches to the cell's width; the dot is drawn over it in CSS pixels so it stays round
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-[22px] w-full overflow-visible" preserveAspectRatio="none" aria-hidden>
-      <path d={area} fill={SNOW_HUE} opacity="0.12" />
-      <path d={line} fill="none" stroke={SNOW_HUE} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-      <circle cx={x(li)} cy={y(lv)} r="2.2" fill={SNOW_HUE} />
-    </svg>
+    <span className="relative block h-[22px] w-full" aria-hidden>
+      <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full overflow-visible" preserveAspectRatio="none">
+        <path d={area} fill={SNOW_HUE} opacity="0.12" />
+        <path d={line} fill="none" stroke={SNOW_HUE} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <span className="absolute size-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full"
+            style={{ left: `${(100 * x(li)) / W}%`, top: `${(100 * y(lv)) / H}%`, background: SNOW_HUE }} />
+    </span>
   )
 }
 
