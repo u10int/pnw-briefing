@@ -252,7 +252,7 @@ function ReportList({ reports }: { reports: ObsReport[] }) {
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-2 text-sm">
                 <span className="min-w-0">{r.place}{r.state ? `, ${r.state}` : ""}</span>
-                <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{r.time ? ptDayHour(r.time) : ""}</span>
+                <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{r.time ? ptDayHour(r.time).replace(/^[A-Z][a-z]{2} /, "") : ""}</span>
               </div>
               <div className="text-xs text-muted-foreground">
                 <Details r={r} />
