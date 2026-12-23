@@ -385,6 +385,8 @@ export interface AvalancheZone {
   travelAdvice: string | null; start: string | null; end: string | null; offSeason: boolean
   today?: AvalancheDanger | null; tomorrow?: AvalancheDanger | null
   bottomLine?: string | null; problems?: string[]; warning?: string | null
+  /** the zone's outline (simplified), for the map; absent in briefings before it was added */
+  shape?: { type: "Polygon"; coordinates: number[][][] } | { type: "MultiPolygon"; coordinates: number[][][][] } | null
 }
 export interface Avalanche { center: string; url: string; zones: AvalancheZone[]; inSeason: boolean; until: string | null }
 

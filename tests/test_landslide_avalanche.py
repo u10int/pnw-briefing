@@ -49,3 +49,12 @@ def test_pressure_read_outside_the_map():
     assert [s["name"] for s in sites] == ["Williams Lake"]
     v = _sample_sites(da, sites + [{"name": "far", "lat": 70.0, "lon": -122.0}])
     assert abs(v[0] - 52.25) < 0.3 and np.isnan(v[1])                # nearest cell, and NaN off the grid
+
+
+def test_zone_shape_is_simplified_and_closed():
+    from briefing.avalanche import _shape
+    ring = [[-121.0 + i * 1e-4, 47.0 + (i % 2) * 1e-5] for i in range(2000)] + [[-120.8, 47.5], [-121.0, 47.0]]
+    g = _shape({"type": "Polygon", "coordinates": [ring]})
+    r = g["coordinates"][0]
+    assert r[0] == r[-1] and len(r) < 10
+    assert _shape({"type": "Point", "coordinates": [0, 0]}) is None

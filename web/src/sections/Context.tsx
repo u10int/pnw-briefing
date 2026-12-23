@@ -20,6 +20,8 @@ import { arEpisodes, type Episode } from "@/sections/Hazards"
 import { contrastTextColor } from "@/lib/contrast"
 import { AR_COLORS } from "@/lib/ramps"
 import { MapButton } from "@/components/MapButton"
+import { AVY, AVY_LABEL } from "@/lib/avalanche"
+import { AvalancheMap } from "@/sections/AvalancheMap"
 
 // ------------------------------------------------------------------ shared: multi-model time series
 
@@ -971,9 +973,6 @@ export function SnowLevelCard({ data }: { data: Briefing }) {
 
 // ------------------------------------------------------------------ avalanche danger (NWAC)
 
-/** North American Public Avalanche Danger Scale colours. */
-const AVY = ["#9ca3af", "#50b848", "#fff200", "#f7941e", "#ed1c24", "#231f20"]
-const AVY_LABEL = ["No rating", "Low", "Moderate", "Considerable", "High", "Extreme"]
 const avyText = (l: number) => contrastTextColor(AVY[l] ?? AVY[0])
 
 function AvyCell({ level }: { level: number | null }) {
@@ -1031,6 +1030,8 @@ export function AvalancheCard({ data }: { data: Briefing }) {
             </p>
           </div>
         ) : (
+          <>
+          <AvalancheMap av={av} />
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {av.zones.map((z) => (
               <div key={z.name} className="space-y-2.5 rounded-lg border p-3">
@@ -1048,6 +1049,7 @@ export function AvalancheCard({ data }: { data: Briefing }) {
               </div>
             ))}
           </div>
+          </>
         )}
       </CardContent>
     </Card>
