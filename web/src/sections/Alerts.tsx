@@ -8,6 +8,7 @@ import { contrastTextColor } from "@/lib/contrast"
 import { alertColor } from "@/lib/nwsColors"
 import type { Alert, Alerts, Briefing, EcccAlerts } from "@/types"
 import { DayHead } from "@/components/DayHead"
+import { AlertsMap, type MapAlert } from "@/sections/AlertsMap"
 
 const zoneId = (u: string) => u.replace(/\/$/, "").split("/").pop()!
 /** A location's hazards page: from the briefing (`pages`), or, for briefings built before it was
@@ -258,20 +259,42 @@ export function NwsAlerts({ data }: { data: Briefing }) {
   const [state, setState] = React.useState<{ live: boolean; at: string | null; error: string | null }>(
     { live: false, at: snap?.fetched ?? ec?.fetched ?? null, error: null })
   const [ecLive, setEcLive] = React.useState(false)
+  // every active alert in the area, for the map (live only: the briefing keeps just the locations')
+  const [areaNws, setAreaNws] = React.useState<MapAlert[]>([])
+  const [areaEc, setAreaEc] = React.useState<MapAlert[]>([])
+  // the map's extent: the forecast locations with a margin, which also bounds the Canadian request
+  const bounds = React.useMemo((): [[number, number], [number, number]] => {
+    const xs = data.points.map((p) => p.lon), ys = data.points.map((p) => p.lat)
+    return [[Math.min(...xs) - 1.2, Math.min(...ys) - 0.7], [Math.max(...xs) + 1.2, Math.max(...ys) + 0.5]]
+  }, [data.points])
 
   React.useEffect(() => {
     const zones = snap?.zones ?? {}
     if (!snap || snap.demo || !Object.keys(zones).length) return
     const ctl = new AbortController()
-    fetch(`https://api.weather.gov/alerts/active?area=${snap.areas.join(",")}`, {
+    // the coastal waters (PZ) too, for the map's marine alerts; the locations' list ignores them
+    fetch(`https://api.weather.gov/alerts/active?area=${[...snap.areas, "PZ"].join(",")}`, {
       headers: { Accept: "application/geo+json" }, signal: ctl.signal,
     })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`NWS returned ${r.status}`))))
       .then((js) => {
-        const out: Alert[] = []
+        const out: Alert[] = [], area: MapAlert[] = []
+        const [[w, so], [e, n]] = bounds
         for (const f of js.features ?? []) {
           const p = f.properties ?? {}
           const affected = new Set<string>((p.affectedZones ?? []).map(zoneId))
+          // the map: zone-based alerts in Washington, Oregon and their coastal waters (not
+          // California's, PZZ4xx and up), and polygon alerts that reach the map
+          const zs = (p.affectedZones ?? []).map((u: string) => u.split("/zones/")[1]).filter(Boolean) as string[]
+          const ours = zs.some((z) => /\/(WA|OR)[CZ]\d{3}$/.test(z) || /\/PZZ[1-3]\d{2}$/.test(z))
+          const ring = f.geometry?.type === "Polygon" ? f.geometry.coordinates[0] : f.geometry?.type === "MultiPolygon" ? f.geometry.coordinates[0][0] : null
+          const inside = ring?.some(([x, y]: number[]) => x >= w && x <= e && y >= so && y <= n)
+          if (ring ? inside : ours) {
+            const c = alertColor(p.event ?? "")
+            area.push({ id: p.id ?? f.id, event: p.event, color: c.bg, rank: rankOf({ event: p.event } as Alert), source: "nws",
+              sender: p.senderName, area: p.areaDesc, onset: p.onset ?? p.effective, ends: p.ends ?? p.expires,
+              geometry: f.geometry ?? null, zones: zs, url: alertUrl(snap, [], [...affected]) })
+          }
           const pts = Object.entries(zones).filter(([, zs]) => zs.some((z) => affected.has(z))).map(([n]) => n)
           if (!pts.length) continue
           out.push({ id: p.id, event: p.event, severity: p.severity, certainty: p.certainty, urgency: p.urgency,
@@ -279,21 +302,34 @@ export function NwsAlerts({ data }: { data: Briefing }) {
             areaDesc: p.areaDesc, points: pts, url: alertUrl(snap, pts, [...affected]) })
         }
         setNws(out)
+        setAreaNws(area)
         setState({ live: true, at: new Date().toISOString(), error: null })
       })
       .catch((e) => { if (e.name !== "AbortError") setState((s) => ({ ...s, error: `NWS: ${String(e.message ?? e)}` })) })
     return () => ctl.abort()
-  }, [snap])
+  }, [snap, bounds])
 
   React.useEffect(() => {
     if (!ec || ec.demo || !Object.keys(ec.points).length) return
     const ctl = new AbortController()
-    fetch(`https://api.weather.gc.ca/collections/weather-alerts/items?f=json&lang=en&limit=1000&bbox=${ec.bbox.join(",")}`, { signal: ctl.signal })
+    // the map's extent (B.C.'s side of it), which takes in every box around the locations
+    const box = [bounds[0][0], Math.max(48.2, bounds[0][1]), bounds[1][0], bounds[1][1]]
+    fetch(`https://api.weather.gc.ca/collections/weather-alerts/items?f=json&lang=en&limit=1000&bbox=${box.join(",")}`, { signal: ctl.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Environment Canada returned ${r.status}`))))
-      .then((js) => { setEccc(ecccItems(js.features ?? [], ec)); setEcLive(true) })
+      .then((js) => {
+        const feats = (js.features ?? []) as { id?: string; properties?: Record<string, string | null>; geometry: MapAlert["geometry"] }[]
+        setEccc(ecccItems(feats as Parameters<typeof ecccItems>[0], ec))
+        setAreaEc(feats.filter((f) => f.geometry && !/^(ended|cancelled)$/i.test(f.properties?.status_en ?? "")).map((f, i) => {
+          const a = f.properties ?? {}, colour = (a.risk_colour_en ?? "").toLowerCase()
+          return { id: `eccc-${f.id ?? i}`, event: titleCase(a.alert_name_en ?? "Alert"), color: RISK[colour] ?? "#bdbdbd",
+            rank: rankOf({ event: a.alert_name_en ?? "", type: a.alert_type } as Alert), source: "eccc" as const, sender: "Environment Canada",
+            area: a.feature_name_en, onset: a.validity_datetime ?? a.publication_datetime, ends: a.event_end_datetime ?? a.expiration_datetime, geometry: f.geometry }
+        }))
+        setEcLive(true)
+      })
       .catch((e) => { if (e.name !== "AbortError") setState((s) => ({ ...s, error: [s.error, `Environment Canada: ${String(e.message ?? e)}`].filter(Boolean).join("; ") })) })
     return () => ctl.abort()
-  }, [ec])
+  }, [ec, bounds])
 
   if (!snap && !ec) return null
   const items = [...nws, ...eccc].sort(byRank)
@@ -309,8 +345,10 @@ export function NwsAlerts({ data }: { data: Briefing }) {
   const who = ec ? "NWS or Environment Canada" : "NWS"
   const down = [snap && !snap.ok && !state.live ? "NWS" : null, ec && !ec.ok && !ecLive ? "Environment Canada" : null].filter(Boolean) as string[]
   const anyEccc = items.some((a) => a.source === "eccc")
-  // nothing in effect: one line rather than a card
-  if (!items.length && !down.length) {
+  const areaAlerts = [...areaNws, ...areaEc]
+  const map = (state.live || ecLive) && <AlertsMap alerts={areaAlerts} bounds={bounds} />
+  // nothing in effect at the locations or in the area: one line rather than a card
+  if (!items.length && !down.length && !areaAlerts.length) {
     return (
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl border bg-card px-4 py-3 text-sm shadow-xs">
         <ShieldCheck className="size-4 shrink-0 text-muted-foreground" />
@@ -324,7 +362,7 @@ export function NwsAlerts({ data }: { data: Briefing }) {
       <CardHeader>
         <CardTitle>{ec ? "Watches, warnings and advisories" : "NWS watches, warnings and advisories"}</CardTitle>
         <CardDescription info={<>Official alerts covering the forecast locations{ec ? ": the NWS for Washington and Oregon, Environment Canada for the B.C. locations" : ""}, alongside the automated flags below. Times are Pacific; hover a bar for the details and who issued it.</>}>
-          Official alerts for the forecast locations.
+          Official alerts across the area, then those for the forecast locations.
         </CardDescription>
         <CardAction className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <RefreshCw className="size-3" aria-hidden />
@@ -333,6 +371,8 @@ export function NwsAlerts({ data }: { data: Briefing }) {
       </CardHeader>
       <CardContent className="space-y-2">
         {down.length > 0 && <p className="text-sm text-muted-foreground">{down.join(" and ")}'s alert service didn't answer when this briefing was built. Check {down.map((d) => (d === "NWS" ? "weather.gov" : "weather.gc.ca")).join(" and ")} directly.</p>}
+        {map}
+        {map && <h3 className="pt-2 text-sm font-medium">At the forecast locations</h3>}
         {items.length ? (
           <AlertTimeline items={items} />
         ) : !down.length ? (
