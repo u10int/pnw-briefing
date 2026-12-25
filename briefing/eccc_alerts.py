@@ -86,6 +86,7 @@ def match(features, points):
                 "issued": a.get("publication_datetime"), "status": a.get("status_en"),
                 "sender": "Environment Canada", "areas": [], "points": [],
                 "url": None, "source": "eccc",
+                "text": a.get("alert_text_en"),          # the full text, for the page's alert popover
             }
         if a.get("feature_name_en") and a["feature_name_en"] not in g["areas"]:
             g["areas"].append(a["feature_name_en"])

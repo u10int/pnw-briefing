@@ -97,6 +97,8 @@ def match(features, zones, pages=None):
             "onset": pr.get("onset") or pr.get("effective"), "ends": pr.get("ends") or pr.get("expires"),
             "sender": pr.get("senderName"), "areaDesc": pr.get("areaDesc"), "points": hit,
             "url": alert_url(pr.get("affectedZones"), pages, hit),
+            # the full text, for the page's alert popover
+            "description": pr.get("description"), "instruction": pr.get("instruction"),
         })
     out.sort(key=lambda a: (_rank(a["event"]), a["onset"] or ""))
     return out

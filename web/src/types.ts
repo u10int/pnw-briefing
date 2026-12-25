@@ -208,6 +208,8 @@ export interface Alert {
   /** Environment Canada alerts: the source, the alert's kind (warning, watch, advisory, statement)
    *  and its colour-coded risk (yellow, orange, red), shown in place of the NWS hazard colour. */
   source?: "eccc"; type?: string | null; colour?: string | null; issued?: string | null; status?: string | null
+  /** the full text: NWS description and instructions, Environment Canada's alert text */
+  description?: string | null; instruction?: string | null; text?: string | null
 }
 /** `pages`: each location's weather.gov hazards page (forecast zone, county, fire weather zone). */
 /** Environment Canada's alerts for the B.C. locations: `points` holds each location's [lon, lat] and

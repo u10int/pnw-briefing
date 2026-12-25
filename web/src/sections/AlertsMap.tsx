@@ -4,7 +4,10 @@ import * as maplibregl from "maplibre-gl"
 import "maplibre-gl/dist/maplibre-gl.css"
 import { ChevronRight } from "lucide-react"
 
+import { AlertDetail } from "@/components/AlertDetail"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
+import type { Alert } from "@/types"
 import { addHillshade, addOutlines, FALLBACK, legibleLabels, mainMapLook, setBasemapDark, STYLE_URL, withKey } from "@/lib/basemap"
 
 type Geom = { type: "Polygon"; coordinates: number[][][] } | { type: "MultiPolygon"; coordinates: number[][][][] }
@@ -14,6 +17,8 @@ export interface MapAlert {
   id: string; event: string; color: string; rank: number; source: "nws" | "eccc"
   sender?: string | null; area?: string | null; onset?: string | null; ends?: string | null
   geometry?: Geom | null; zones?: string[]; url?: string | null
+  /** the alert in full, for the popover */
+  alert?: Alert
 }
 
 let zoneFile: Promise<Record<string, { name: string; g: Geom }>> | null = null
@@ -32,7 +37,7 @@ const when = (s?: string | null) => (s ? new Date(s).toLocaleString("en-US", { w
 /**
  * Every active alert in the area, NWS and Environment Canada, drawn over its area in the alert's
  * colour (warnings over watches over advisories). Hovering lists each alert at that spot with its
- * times; clicking opens the issuing office's page for it. Styled as the main map: its basemap
+ * times; clicking shows them in full in a popover. Styled as the main map: its basemap
  * (light or dark), terrain shading and coastline outlines as set in Map options, zoom buttons, and
  * a Legend button over the map (closed until opened).
  */
@@ -43,6 +48,7 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
   const [zones, setZones] = React.useState<Record<string, { name: string; g: Geom }> | null>(null)
   const [hover, setHover] = React.useState<{ x: number; y: number; items: MapAlert[] } | null>(null)
   const [legendOpen, setLegendOpen] = React.useState(false)
+  const [picked, setPicked] = React.useState<{ x: number; y: number; items: MapAlert[] } | null>(null)
   const byId = React.useMemo(() => new Map(alerts.map((a) => [a.id, a])), [alerts])
 
   React.useEffect(() => { loadZones().then(setZones) }, [])
@@ -82,12 +88,11 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
       })
       m.on("mouseout", () => setHover(null))
       m.on("click", (e) => {
-        const a = at(e.point)[0]
-        const url = a?.source === "eccc"
-          ? `https://weather.gc.ca/en/location/index.html?coords=${e.lngLat.lat.toFixed(3)},${e.lngLat.lng.toFixed(3)}`
-          : a?.url
-        if (url) window.open(url, "_blank", "noopener")
+        const items = at(e.point)
+        setHover(null)
+        setPicked(items.length ? { x: e.point.x, y: e.point.y, items } : null)
       })
+      m.on("movestart", () => setPicked(null))
       res(m)
     }))
     const ro = new ResizeObserver(() => m.resize())
@@ -124,7 +129,20 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
     <figure className="space-y-2">
       <div className="relative overflow-hidden rounded-lg border">
         <div ref={el} role="img" aria-label={`Map of active alerts: ${legend.map((a) => a.event).join(", ") || "none"}`} className="h-[440px] w-full max-sm:h-[360px]" />
-        {hover && (
+        <Popover open={!!picked} onOpenChange={(o) => { if (!o) setPicked(null) }}>
+          <PopoverAnchor asChild>
+            <span className="pointer-events-none absolute size-0" style={{ left: picked?.x ?? 0, top: picked?.y ?? 0 }} />
+          </PopoverAnchor>
+          <PopoverContent className="max-h-[min(560px,var(--radix-popover-content-available-height))] w-[min(92vw,440px)] divide-y overflow-y-auto p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
+            {picked?.items.map((a) => (
+              <div key={a.id} className="p-4">
+                <AlertDetail a={a.alert ?? { id: a.id, event: a.event, severity: null, certainty: null, urgency: null, headline: null, onset: a.onset ?? null,
+                  ends: a.ends ?? null, sender: a.sender ?? null, areaDesc: a.area ?? null, points: [], url: a.url ?? null }} color={a.color} />
+              </div>
+            ))}
+          </PopoverContent>
+        </Popover>
+        {hover && !picked && (
           <div className="pointer-events-none absolute z-10 max-w-[300px] rounded-md bg-popover px-2 py-1 text-xs shadow-md ring-1 ring-border"
                style={{ left: Math.min(hover.x + 12, (el.current?.clientWidth ?? 600) - 310), top: hover.y + 12 }}>
             {hover.items.slice(0, 4).map((a) => (

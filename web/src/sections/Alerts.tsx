@@ -8,6 +8,8 @@ import { contrastTextColor } from "@/lib/contrast"
 import { alertColor } from "@/lib/nwsColors"
 import type { Alert, Alerts, Briefing, EcccAlerts } from "@/types"
 import { DayHead } from "@/components/DayHead"
+import { AlertDetail } from "@/components/AlertDetail"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { AlertsMap, type MapAlert } from "@/sections/AlertsMap"
 
 const zoneId = (u: string) => u.replace(/\/$/, "").split("/").pop()!
@@ -56,6 +58,11 @@ function contains(g: { type: string; coordinates: unknown } | null, x: number, y
   return polys.some((rs) => rs.length && inRing(x, y, rs[0]) && !rs.slice(1).some((h) => inRing(x, y, h)))
 }
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase())
+/** A point inside an Environment Canada region (its first vertex), "lat,lon", for its page on weather.gc.ca. */
+const ecPoint = (g: MapAlert["geometry"]) => {
+  const p = g?.type === "Polygon" ? g.coordinates[0][0] : g?.type === "MultiPolygon" ? g.coordinates[0][0][0] : null
+  return p ? `${p[1].toFixed(3)},${p[0].toFixed(3)}` : ""
+}
 /** Environment Canada's features (one per alert per forecast region) as alert records for the
  *  locations, an alert's regions joined into one. */
 function ecccItems(features: { properties?: Record<string, string | null>; geometry: { type: string; coordinates: unknown } | null }[], snap: EcccAlerts): Alert[] {
@@ -72,7 +79,7 @@ function ecccItems(features: { properties?: Record<string, string | null>; geome
       g = { id: `eccc-${key}`, event: titleCase(a.alert_name_en ?? "Alert"), type: a.alert_type, colour: (a.risk_colour_en ?? "").toLowerCase() || null,
         severity: a.impact_en, certainty: a.confidence_en, urgency: null, headline: (a.alert_text_en ?? "").trim().split("\n")[0] || null,
         onset: a.validity_datetime ?? a.publication_datetime, ends: a.event_end_datetime ?? a.expiration_datetime, issued: a.publication_datetime,
-        status: a.status_en, sender: "Environment Canada", areaDesc: null, points: [], source: "eccc", areas: [], url: null }
+        status: a.status_en, sender: "Environment Canada", areaDesc: null, points: [], source: "eccc", areas: [], url: null, text: a.alert_text_en }
       groups.set(key, g)
     }
     if (a.feature_name_en && !g.areas.includes(a.feature_name_en)) g.areas.push(a.feature_name_en)
@@ -214,11 +221,12 @@ function AlertTimeline({ items }: { items: Alert[] }) {
                     const style = { left: `${l}%`, width: `${w}%`, background: c.bg, color: c.fg }
                     const inner = <>{(fits || fitsOne) && <span>{a0}</span>}{fits && <span>{a1}</span>}</>
                     return (
-                      <Tooltip key={a.id}>
+                      <Popover key={a.id}>
+                      <Tooltip>
                         <TooltipTrigger asChild>
-                          {a.url
-                            ? <a href={a.url} target="_blank" rel="noopener" aria-label={`${a.event}, ${r.points}: ${label}. Opens ${a.source === "eccc" ? "weather.gc.ca" : "weather.gov"}`} className={cls} style={style}>{inner}</a>
-                            : <div tabIndex={0} aria-label={`${a.event}, ${r.points}: ${label}`} className={cls} style={style}>{inner}</div>}
+                          <PopoverTrigger asChild>
+                            <button type="button" aria-label={`${a.event}, ${r.points}: ${label}. Shows the full alert`} className={`${cls} cursor-pointer`} style={style}>{inner}</button>
+                          </PopoverTrigger>
                         </TooltipTrigger>
                         <TooltipContent className="max-w-xs space-y-1">
                           <p className="font-semibold">{a.event}</p>
@@ -227,9 +235,13 @@ function AlertTimeline({ items }: { items: Alert[] }) {
                           {a.sender && <p>Issued by {a.sender}{a.source === "eccc" && a.areaDesc ? ` for ${a.areaDesc}` : ""}</p>}
                           <p>Covers {a.points.join(", ")}</p>
                           {a.headline && <p className="opacity-80">{a.headline}</p>}
-                          {a.url && <p className="opacity-70">Click the bar for the full alert.</p>}
+                          <p className="opacity-70">Click the bar for the full alert.</p>
                         </TooltipContent>
                       </Tooltip>
+                      <PopoverContent className="max-h-[min(560px,var(--radix-popover-content-available-height))] w-[min(92vw,440px)] overflow-y-auto p-4">
+                        <AlertDetail a={a} color={c.bg} />
+                      </PopoverContent>
+                      </Popover>
                     )
                   })}
                 </div>
@@ -293,13 +305,16 @@ export function NwsAlerts({ data }: { data: Briefing }) {
             const c = alertColor(p.event ?? "")
             area.push({ id: p.id ?? f.id, event: p.event, color: c.bg, rank: rankOf({ event: p.event } as Alert), source: "nws",
               sender: p.senderName, area: p.areaDesc, onset: p.onset ?? p.effective, ends: p.ends ?? p.expires,
-              geometry: f.geometry ?? null, zones: zs, url: alertUrl(snap, [], [...affected]) })
+              geometry: f.geometry ?? null, zones: zs, url: alertUrl(snap, [], [...affected]),
+              alert: { id: p.id, event: p.event, severity: p.severity, certainty: p.certainty, urgency: p.urgency, headline: p.headline,
+                onset: p.onset ?? p.effective, ends: p.ends ?? p.expires, sender: p.senderName, areaDesc: p.areaDesc, points: [],
+                url: alertUrl(snap, [], [...affected]), description: p.description, instruction: p.instruction } })
           }
           const pts = Object.entries(zones).filter(([, zs]) => zs.some((z) => affected.has(z))).map(([n]) => n)
           if (!pts.length) continue
           out.push({ id: p.id, event: p.event, severity: p.severity, certainty: p.certainty, urgency: p.urgency,
             headline: p.headline, onset: p.onset ?? p.effective, ends: p.ends ?? p.expires, sender: p.senderName,
-            areaDesc: p.areaDesc, points: pts, url: alertUrl(snap, pts, [...affected]) })
+            areaDesc: p.areaDesc, points: pts, url: alertUrl(snap, pts, [...affected]), description: p.description, instruction: p.instruction })
         }
         setNws(out)
         setAreaNws(area)
@@ -323,7 +338,12 @@ export function NwsAlerts({ data }: { data: Briefing }) {
           const a = f.properties ?? {}, colour = (a.risk_colour_en ?? "").toLowerCase()
           return { id: `eccc-${f.id ?? i}`, event: titleCase(a.alert_name_en ?? "Alert"), color: RISK[colour] ?? "#bdbdbd",
             rank: rankOf({ event: a.alert_name_en ?? "", type: a.alert_type } as Alert), source: "eccc" as const, sender: "Environment Canada",
-            area: a.feature_name_en, onset: a.validity_datetime ?? a.publication_datetime, ends: a.event_end_datetime ?? a.expiration_datetime, geometry: f.geometry }
+            area: a.feature_name_en, onset: a.validity_datetime ?? a.publication_datetime, ends: a.event_end_datetime ?? a.expiration_datetime, geometry: f.geometry,
+            alert: { id: `eccc-${f.id ?? i}`, event: titleCase(a.alert_name_en ?? "Alert"), severity: a.impact_en, certainty: a.confidence_en, urgency: null,
+              headline: null, onset: a.validity_datetime ?? a.publication_datetime, ends: a.event_end_datetime ?? a.expiration_datetime,
+              sender: "Environment Canada", areaDesc: a.feature_name_en, points: [], source: "eccc" as const, type: a.alert_type,
+              colour: (a.risk_colour_en ?? "").toLowerCase() || null, text: a.alert_text_en,
+              url: `https://weather.gc.ca/en/location/index.html?coords=${ecPoint(f.geometry)}` } }
         }))
         setEcLive(true)
       })
