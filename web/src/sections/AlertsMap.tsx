@@ -18,6 +18,12 @@ let zoneFile: Promise<Record<string, { name: string; g: Geom }>> | null = null
 /** The NWS zone outlines (web/public/geo, built by scripts/nws_zones.py), loaded once. */
 const loadZones = () => (zoneFile ??= fetch("geo/nws-zones.json").then((r) => r.json()).then((j) => j.zones).catch(() => ({})))
 
+/** Whether any of a shape's outer-ring points fall in the box. */
+function touches(g: Geom, [[w, s], [e, n]]: [[number, number], [number, number]]) {
+  const polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates
+  return polys.some((p) => p[0].some(([x, y]) => x >= w && x <= e && y >= s && y <= n))
+}
+
 const PT = "America/Los_Angeles"
 const when = (s?: string | null) => (s ? new Date(s).toLocaleString("en-US", { weekday: "short", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: PT }).replace(":00", "").replace(",", "") : "")
 
@@ -83,23 +89,27 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
   const byIdRef = React.useRef(byId)
   byIdRef.current = byId
 
-  // the alerts as features: least serious first, so warnings draw over advisories
+  // each alert's shapes, keeping the alerts that reach the map (statewide requests bring in eastern
+  // Washington and southern Oregon too)
+  const shaped = React.useMemo(() => {
+    if (!zones) return []
+    return alerts.map((a) => ({ a, gs: a.geometry ? [a.geometry]
+      : (a.zones ?? []).map((k) => (zones[k] ?? zones[`marine/${k.split("/")[1]}`])?.g).filter((g): g is Geom => !!g) }))
+      .filter(({ gs }) => gs.some((g) => touches(g, bounds)))
+  }, [alerts, zones, bounds])
+
+  // drawn least serious first, so warnings sit over watches over advisories
   React.useEffect(() => {
-    if (!zones) return
-    const feats: GeoJSON.Feature[] = []
-    for (const a of [...alerts].sort((x, y) => y.rank - x.rank)) {
-      const gs: Geom[] = a.geometry ? [a.geometry]
-        : (a.zones ?? []).map((k) => (zones[k] ?? zones[`marine/${k.split("/")[1]}`])?.g).filter((g): g is Geom => !!g)
-      for (const g of gs) feats.push({ type: "Feature", geometry: g, properties: { id: a.id, color: a.color } })
-    }
+    const feats: GeoJSON.Feature[] = [...shaped].sort((x, y) => y.a.rank - x.a.rank)
+      .flatMap(({ a, gs }) => gs.map((g) => ({ type: "Feature" as const, geometry: g, properties: { id: a.id, color: a.color } })))
     ready.current?.then((m) => (m.getSource("alerts") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: feats }))
-  }, [alerts, zones])
+  }, [shaped])
 
   const legend = React.useMemo(() => {
     const seen = new Map<string, MapAlert>()
-    for (const a of [...alerts].sort((x, y) => x.rank - y.rank)) if (!seen.has(`${a.event}|${a.color}`)) seen.set(`${a.event}|${a.color}`, a)
+    for (const { a } of [...shaped].sort((x, y) => x.a.rank - y.a.rank)) if (!seen.has(`${a.event}|${a.color}`)) seen.set(`${a.event}|${a.color}`, a)
     return [...seen.values()]
-  }, [alerts])
+  }, [shaped])
 
   return (
     <figure className="space-y-2">
@@ -119,7 +129,7 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
             {hover.items.length > 4 && <div className="text-muted-foreground">and {hover.items.length - 4} more</div>}
           </div>
         )}
-        {!alerts.length && (
+        {zones && !shaped.length && (
           <div className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded-md bg-background/95 px-2.5 py-1 text-xs shadow-xs">No active alerts in the area</div>
         )}
       </div>
