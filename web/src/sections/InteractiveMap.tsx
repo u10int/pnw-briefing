@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { addOutlines, FALLBACK, forDark, legibleLabels, OUTLINE_LAYERS, setBasemapDark, setPaint, STYLE_URL, withKey } from "@/lib/basemap"
+import { addDemProtocol, addOutlines, DEM_TILES, FALLBACK, forDark, legibleLabels, OUTLINE_LAYERS, setBasemapDark, setPaint, STYLE_URL, withKey } from "@/lib/basemap"
 import { loadCog } from "@/lib/cog"
 import { MRMS_MODEL } from "@/lib/mrms-name"
 import type { Md } from "@/lib/spcmd"
@@ -48,32 +48,6 @@ import { openLocation } from "@/lib/locationlink"
 // ------------------------------------------------------------------ map plumbing
 
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] }
-
-/** Public AWS Terrain Tiles (Terrarium-encoded elevation), no key needed, read through a protocol
- *  that flattens everything below sea level: the tiles include bathymetry, and sea-floor relief
- *  under the ocean grids would read as weather structure. */
-const DEM_TILES = "dem-land://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
-let demProtocol = false
-function addDemProtocol() {
-  if (demProtocol) return
-  demProtocol = true
-  maplibregl.addProtocol("dem-land", async (params, abort) => {
-    const r = await fetch(params.url.replace("dem-land://", "https://"), { signal: abort.signal })
-    if (!r.ok) throw new Error(`terrain tile ${r.status}`)
-    const img = await createImageBitmap(await r.blob())
-    const c = new OffscreenCanvas(img.width, img.height)
-    const ctx = c.getContext("2d", { willReadFrequently: true })!
-    ctx.drawImage(img, 0, 0)
-    const px = ctx.getImageData(0, 0, img.width, img.height)
-    const d = px.data
-    for (let i = 0; i < d.length; i += 4) {
-      // Terrarium: elevation = R * 256 + G + B / 256 - 32768 (m); R < 128 means below sea level
-      if (d[i] < 128) { d[i] = 128; d[i + 1] = 0; d[i + 2] = 0 }
-    }
-    ctx.putImageData(px, 0, 0)
-    return { data: await (await c.convertToBlob({ type: "image/png" })).arrayBuffer() }
-  })
-}
 
 
 const cogUrl = (c: Cog) => (c.path.startsWith("data:") ? c.path : `data/${c.path}`)

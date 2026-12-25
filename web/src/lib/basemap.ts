@@ -114,3 +114,49 @@ export function addOutlines(m: maplibregl.Map, before?: string) {
                           "line-dasharray": ["match", ["get", "kind_detail"], 2, ["literal", [1, 0]], ["literal", [3, 2]]] } }, before)
 }
 export const OUTLINE_LAYERS = ["outline-water", "outline-borders"]
+
+/** Public AWS Terrain Tiles (Terrarium-encoded elevation), no key needed, read through a protocol
+ *  that flattens everything below sea level: the tiles include bathymetry, and sea-floor relief
+ *  under the ocean grids would read as weather structure. */
+export const DEM_TILES = "dem-land://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+let demProtocol = false
+export function addDemProtocol() {
+  if (demProtocol) return
+  demProtocol = true
+  maplibregl.addProtocol("dem-land", async (params, abort) => {
+    const r = await fetch(params.url.replace("dem-land://", "https://"), { signal: abort.signal })
+    if (!r.ok) throw new Error(`terrain tile ${r.status}`)
+    const img = await createImageBitmap(await r.blob())
+    const c = new OffscreenCanvas(img.width, img.height)
+    const ctx = c.getContext("2d", { willReadFrequently: true })!
+    ctx.drawImage(img, 0, 0)
+    const px = ctx.getImageData(0, 0, img.width, img.height)
+    const d = px.data
+    for (let i = 0; i < d.length; i += 4) {
+      // Terrarium: elevation = R * 256 + G + B / 256 - 32768 (m); R < 128 means below sea level
+      if (d[i] < 128) { d[i] = 128; d[i + 1] = 0; d[i + 2] = 0 }
+    }
+    ctx.putImageData(px, 0, 0)
+    return { data: await (await c.convertToBlob({ type: "image/png" })).arrayBuffer() }
+  })
+}
+
+
+/** The main map's terrain shading (its "Terrain" option), under the labels: shadows only darken,
+ *  so colours under it still read. */
+export function addHillshade(m: maplibregl.Map, before?: string) {
+  addDemProtocol()
+  if (!m.getSource("dem"))
+    m.addSource("dem", { type: "raster-dem", tiles: [DEM_TILES], tileSize: 256, maxzoom: 12, encoding: "terrarium",
+                         attribution: "Terrain: Mapzen / AWS Terrain Tiles" })
+  m.addLayer({ id: "hillshade", type: "hillshade", source: "dem",
+               paint: { "hillshade-exaggeration": 0.45, "hillshade-shadow-color": "rgba(20, 24, 30, 0.55)",
+                        "hillshade-highlight-color": "rgba(255, 255, 255, 0.18)", "hillshade-accent-color": "rgba(0, 0, 0, 0)",
+                        "hillshade-illumination-direction": 315 } }, before)
+}
+
+/** The main map's display settings as saved in this browser (Map options), so smaller maps match it. */
+export function mainMapLook() {
+  const get = (k: string, d: boolean) => { try { const v = localStorage.getItem(`pnw-briefing.map.${k}`); return v == null ? d : v === "1" } catch { return d } }
+  return { terrain: get("terrain", true), dark: get("dark", false), outlines: get("outlines", true) }
+}

@@ -2,8 +2,10 @@ import * as React from "react"
 
 import * as maplibregl from "maplibre-gl"
 import "maplibre-gl/dist/maplibre-gl.css"
+import { ChevronRight } from "lucide-react"
 
-import { addOutlines, FALLBACK, legibleLabels, STYLE_URL, withKey } from "@/lib/basemap"
+import { Button } from "@/components/ui/button"
+import { addHillshade, addOutlines, FALLBACK, legibleLabels, mainMapLook, setBasemapDark, STYLE_URL, withKey } from "@/lib/basemap"
 
 type Geom = { type: "Polygon"; coordinates: number[][][] } | { type: "MultiPolygon"; coordinates: number[][][][] }
 
@@ -30,7 +32,9 @@ const when = (s?: string | null) => (s ? new Date(s).toLocaleString("en-US", { w
 /**
  * Every active alert in the area, NWS and Environment Canada, drawn over its area in the alert's
  * colour (warnings over watches over advisories). Hovering lists each alert at that spot with its
- * times; clicking opens the issuing office's page for it.
+ * times; clicking opens the issuing office's page for it. Styled as the main map: its basemap
+ * (light or dark), terrain shading and coastline outlines as set in Map options, zoom buttons, and
+ * a Legend button over the map (closed until opened).
  */
 export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[number, number], [number, number]] }) {
   const el = React.useRef<HTMLDivElement>(null)
@@ -38,6 +42,7 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
   const ready = React.useRef<Promise<maplibregl.Map> | null>(null)
   const [zones, setZones] = React.useState<Record<string, { name: string; g: Geom }> | null>(null)
   const [hover, setHover] = React.useState<{ x: number; y: number; items: MapAlert[] } | null>(null)
+  const [legendOpen, setLegendOpen] = React.useState(false)
   const byId = React.useMemo(() => new Map(alerts.map((a) => [a.id, a])), [alerts])
 
   React.useEffect(() => { loadZones().then(setZones) }, [])
@@ -49,10 +54,12 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
       bounds, fitBoundsOptions: { padding: 12 }, dragRotate: false, pitchWithRotate: false, touchPitch: false, cooperativeGestures: true,
     })
     m.touchZoomRotate.disableRotation()
+    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right")
     map.current = m
+    const look = mainMapLook()
     let fellBack = false, loaded = false
     m.on("error", () => { if (!loaded && !fellBack && !m.isStyleLoaded()) { fellBack = true; m.setStyle(FALLBACK) } })
-    ready.current = new Promise((res) => m.on("load", () => {
+    ready.current = new Promise((res) => m.on("load", async () => {
       loaded = true
       el.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show")
       const labels = m.getStyle().layers.find((l) => l.type === "symbol")?.id
@@ -60,8 +67,10 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
       m.addLayer({ id: "alerts-fill", type: "fill", source: "alerts", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.5 } }, labels)
       m.addLayer({ id: "alerts-line", type: "line", source: "alerts",
                    paint: { "line-color": ["get", "color"], "line-width": 1.2, "line-opacity": 0.9 } }, labels)
-      addOutlines(m, labels)
-      legibleLabels(m, false)
+      if (look.terrain) addHillshade(m, labels)
+      if (look.outlines) addOutlines(m, labels)
+      if (look.dark) await setBasemapDark(m, true).catch(() => {})
+      legibleLabels(m, look.dark)
       const at = (p: maplibregl.PointLike) => {
         const ids = [...new Set(m.queryRenderedFeatures(p, { layers: ["alerts-fill"] }).map((f) => f.properties.id as string))]
         return ids.map((id) => byIdRef.current.get(id)).filter((a): a is MapAlert => !!a).sort((a, b) => a.rank - b.rank)
@@ -116,32 +125,41 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
       <div className="relative overflow-hidden rounded-lg border">
         <div ref={el} role="img" aria-label={`Map of active alerts: ${legend.map((a) => a.event).join(", ") || "none"}`} className="h-[440px] w-full max-sm:h-[360px]" />
         {hover && (
-          <div className="pointer-events-none absolute z-10 max-w-[300px] rounded-md border bg-background/95 px-2.5 py-1.5 text-xs shadow-sm"
+          <div className="pointer-events-none absolute z-10 max-w-[300px] rounded-md bg-popover px-2 py-1 text-xs shadow-md ring-1 ring-border"
                style={{ left: Math.min(hover.x + 12, (el.current?.clientWidth ?? 600) - 310), top: hover.y + 12 }}>
             {hover.items.slice(0, 4).map((a) => (
               <div key={a.id} className="py-0.5">
                 <div className="flex items-center gap-1.5 font-medium">
                   <span className="inline-block size-2.5 shrink-0 rounded-[2px] ring-1 ring-black/15" style={{ background: a.color }} />{a.event}
                 </div>
-                <div className="text-muted-foreground">{[a.onset && a.ends ? `${when(a.onset)} – ${when(a.ends)}` : when(a.ends ?? a.onset), a.sender].filter(Boolean).join(" · ")}</div>
+                <div className="text-muted-foreground">{a.onset && a.ends ? `${when(a.onset)} – ${when(a.ends)}` : when(a.ends ?? a.onset)}</div>
               </div>
             ))}
             {hover.items.length > 4 && <div className="text-muted-foreground">and {hover.items.length - 4} more</div>}
           </div>
         )}
-        {zones && !shaped.length && (
-          <div className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded-md bg-background/95 px-2.5 py-1 text-xs shadow-xs">No active alerts in the area</div>
+        {/* the title chip, as on the main map */}
+        <div className="pointer-events-none absolute top-2 left-2 max-w-[70%] rounded-md bg-card/95 px-2.5 py-1.5 text-xs shadow-sm ring-1 ring-border">
+          <div className="font-medium">Active alerts</div>
+          <div className="text-muted-foreground">{zones && !shaped.length ? "None in the area right now" : "NWS and Environment Canada, live"}</div>
+        </div>
+        {legend.length > 0 && (
+          <div className="absolute top-[78px] right-2.5 z-10 flex max-w-[calc(100%-20px)] flex-col items-end gap-1.5">
+            <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-xs shadow-sm" onClick={() => setLegendOpen((o) => !o)} aria-expanded={legendOpen}>
+              Legend<ChevronRight className={`size-3.5 transition-transform ${legendOpen ? "-rotate-90" : "rotate-90"}`} aria-hidden />
+            </Button>
+            {legendOpen && (
+              <ul className="max-h-[300px] w-[240px] max-w-full space-y-1 overflow-y-auto rounded-lg border bg-card/95 p-2.5 text-xs shadow-lg backdrop-blur">
+                {legend.map((a) => (
+                  <li key={`${a.event}|${a.color}`} className="flex items-center gap-2">
+                    <span className="inline-block h-3 w-4 shrink-0 rounded-[2px] ring-1 ring-black/15" style={{ background: a.color }} />{a.event}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
       </div>
-      {legend.length > 0 && (
-        <figcaption className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          {legend.map((a) => (
-            <span key={`${a.event}|${a.color}`} className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-3 w-4 rounded-[2px] ring-1 ring-black/15" style={{ background: a.color }} />{a.event}
-            </span>
-          ))}
-        </figcaption>
-      )}
     </figure>
   )
 }
