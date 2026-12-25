@@ -1,0 +1,17 @@
+name: probe-zones
+on: { push: { branches: [probe-zones] } }
+permissions: { contents: write }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install requests >/dev/null
+          mkdir -p web/public/geo
+          python scripts/nws_zones.py web/public/geo/nws-zones.json
+          ls -la web/public/geo
+          curl -s -H "User-Agent: (pnw-briefing, github.com/u10int/pnw-briefing)" "https://api.weather.gov/alerts/active?area=WA,OR" -o probe-alerts.json
+          curl -s "https://api.weather.gc.ca/collections/weather-alerts/items?f=json&lang=en&limit=1000&bbox=-128.5,47.5,-120,51.5" -o probe-eccc.json
+          git config user.name probe; git config user.email probe@example.com
+          git add -f web/public/geo/nws-zones.json probe-alerts.json probe-eccc.json && git commit -m out && git push
