@@ -141,7 +141,7 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
         {/* the title chip, as on the main map */}
         <div className="pointer-events-none absolute top-2 left-2 max-w-[70%] rounded-md bg-card/95 px-2.5 py-1.5 text-xs shadow-sm ring-1 ring-border">
           <div className="font-medium">Active alerts</div>
-          <div className="text-muted-foreground">{zones && !shaped.length ? "None in the area right now" : "NWS and Environment Canada, live"}</div>
+          <div className="text-muted-foreground">{zones && !shaped.length ? "None in the area right now" : "NWS and Environment Canada"}</div>
         </div>
         {legend.length > 0 && (
           <div className="absolute top-[78px] right-2.5 z-10 flex max-w-[calc(100%-20px)] flex-col items-end gap-1.5">
