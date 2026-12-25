@@ -31,23 +31,35 @@ def get(params):
     r.raise_for_status()
 
 
+def one(url):
+    for i in range(4):
+        r = requests.get(url, timeout=60, headers={"User-Agent": UA, "Accept": "application/geo+json"})
+        if r.ok:
+            return r.json()
+        time.sleep(3 * (i + 1))
+    return None
+
+
 def main(out):
+    # the list endpoint leaves geometry out, so each zone is fetched on its own (a few hundred)
     zones = {}
     for kind, area in SETS:
-        js = get({"type": kind, "area": area, "include_geometry": "true"})
+        js = get({"type": kind, "area": area})
         n = 0
         for f in js.get("features", []):
             p = f.get("properties", {})
-            g = _shape(f.get("geometry"), eps=0.006)
-            if not g:
-                continue
             zid = p.get("id") or f["id"].rsplit("/", 1)[-1]
             # marine zones off WA and OR only (PZZ1xx–3xx), not California's
             if zid.startswith("PZZ") and not (100 <= int(zid[3:]) < 400):
                 continue
+            full = one(f["id"])
+            g = _shape((full or {}).get("geometry"), eps=0.006)
+            if not g:
+                continue
             key = f"{'marine' if kind in ('coastal', 'offshore') else kind}/{zid}"
             zones[key] = {"name": p.get("name"), "g": g}
             n += 1
+            time.sleep(0.15)
         print(kind, area, n, file=sys.stderr)
     with open(out, "w") as fh:
         json.dump({"source": "api.weather.gov/zones", "zones": zones}, fh, separators=(",", ":"))
