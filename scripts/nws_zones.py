@@ -15,6 +15,8 @@ import requests
 sys.path.insert(0, ".")
 from briefing.avalanche import _shape  # noqa: E402
 
+EPS = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0015
+
 API = "https://api.weather.gov/zones"
 UA = "(pnw-briefing, github.com/u10int/pnw-briefing)"
 SETS = [("forecast", "WA"), ("forecast", "OR"), ("county", "WA"), ("county", "OR"),
@@ -53,7 +55,7 @@ def main(out):
             if zid.startswith("PZZ") and not (100 <= int(zid[3:]) < 400):
                 continue
             full = one(f["id"])
-            g = _shape((full or {}).get("geometry"), eps=0.006)
+            g = _shape((full or {}).get("geometry"), eps=EPS, nd=4)
             if not g:
                 continue
             key = f"{'marine' if kind in ('coastal', 'offshore') else kind}/{zid}"
