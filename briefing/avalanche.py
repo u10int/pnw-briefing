@@ -69,7 +69,7 @@ def _rdp(pts, eps):
     return [p for p, f in zip(pts, keep) if f]
 
 
-def _shape(geom, eps: float = 0.004):
+def _shape(geom, eps: float = 0.004, nd: int = 3):
     """A zone's outline for the page's map, simplified to ~400 m and rounded to 3 decimals
     (a few KB a zone instead of the API's full detail). None if it isn't a polygon."""
     if not geom or geom.get("type") not in ("Polygon", "MultiPolygon"):
@@ -80,7 +80,7 @@ def _shape(geom, eps: float = 0.004):
         rings = []
         for ring in poly:
             r = _rdp([(float(x), float(y)) for x, y, *_ in ring], eps)
-            r = [[round(x, 3), round(y, 3)] for x, y in r]
+            r = [[round(x, nd), round(y, nd)] for x, y in r]
             if len(r) >= 4:
                 rings.append(r if r[0] == r[-1] else r + [r[0]])
         if rings:

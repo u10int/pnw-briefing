@@ -21,9 +21,17 @@ export interface MapAlert {
   alert?: Alert
 }
 
-let zoneFile: Promise<Record<string, { name: string; g: Geom }>> | null = null
-/** The NWS zone outlines (web/public/geo, built by scripts/nws_zones.py), loaded once. */
-const loadZones = () => (zoneFile ??= fetch("geo/nws-zones.json").then((r) => r.json()).then((j) => j.zones).catch(() => ({})))
+type Zones = Record<string, { name: string; g: Geom }>
+const zoneFiles: Record<string, Promise<Zones>> = {}
+/** A zone key's file: marine zones (PZZ…) come as "forecast/PZZ…" in alerts. */
+const zoneType = (k: string) => (/\/PZZ/.test(k) ? "marine" : k.split("/")[0])
+/** The NWS zone outlines of the types the alerts name (web/public/geo, built by
+ *  scripts/nws_zones.py), each file loaded once. */
+const loadZones = async (types: string[]): Promise<Zones> => {
+  const parts = await Promise.all(types.filter((t) => ["forecast", "county", "fire", "marine"].includes(t)).map((t) =>
+    (zoneFiles[t] ??= fetch(`geo/nws-zones-${t}.json`).then((r) => r.json()).then((j) => j.zones as Zones).catch(() => ({})))))
+  return Object.assign({}, ...parts)
+}
 
 /** Whether any of a shape's outer-ring points fall in the box. */
 function touches(g: Geom, [[w, s], [e, n]]: [[number, number], [number, number]]) {
@@ -45,13 +53,18 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
   const el = React.useRef<HTMLDivElement>(null)
   const map = React.useRef<maplibregl.Map | null>(null)
   const ready = React.useRef<Promise<maplibregl.Map> | null>(null)
-  const [zones, setZones] = React.useState<Record<string, { name: string; g: Geom }> | null>(null)
+  const [zones, setZones] = React.useState<Zones | null>(null)
   const [hover, setHover] = React.useState<{ x: number; y: number; items: MapAlert[] } | null>(null)
   const [legendOpen, setLegendOpen] = React.useState(false)
   const [picked, setPicked] = React.useState<{ x: number; y: number; items: MapAlert[] } | null>(null)
   const byId = React.useMemo(() => new Map(alerts.map((a) => [a.id, a])), [alerts])
 
-  React.useEffect(() => { loadZones().then(setZones) }, [])
+  const types = [...new Set(alerts.flatMap((a) => (a.geometry ? [] : (a.zones ?? []).map(zoneType))))].sort().join(",")
+  React.useEffect(() => {
+    let live = true
+    loadZones(types ? types.split(",") : []).then((z) => { if (live) setZones(z) })
+    return () => { live = false }
+  }, [types])
 
   React.useEffect(() => {
     if (!el.current) return
