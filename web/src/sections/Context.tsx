@@ -21,7 +21,9 @@ import { contrastTextColor } from "@/lib/contrast"
 import { AR_COLORS } from "@/lib/ramps"
 import { MapButton } from "@/components/MapButton"
 import { AVY, AVY_LABEL } from "@/lib/avalanche"
-import { AvalancheMap } from "@/sections/AvalancheMap"
+
+// the map library loads only when the avalanche map renders
+const AvalancheMap = React.lazy(() => import("@/sections/AvalancheMap").then((m) => ({ default: m.AvalancheMap })))
 
 // ------------------------------------------------------------------ shared: multi-model time series
 
@@ -1031,7 +1033,11 @@ export function AvalancheCard({ data }: { data: Briefing }) {
           </div>
         ) : (
           <>
-          <AvalancheMap av={av} />
+          {av.zones.some((z) => z.shape) && (
+            <React.Suspense fallback={<div className="h-[420px] rounded-lg border bg-muted/40 max-sm:h-[340px]" aria-hidden />}>
+              <AvalancheMap av={av} />
+            </React.Suspense>
+          )}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {av.zones.map((z) => (
               <div key={z.name} className="space-y-2.5 rounded-lg border p-3">

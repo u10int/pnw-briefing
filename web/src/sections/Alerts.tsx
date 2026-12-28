@@ -10,7 +10,10 @@ import type { Alert, Alerts, Briefing, EcccAlerts } from "@/types"
 import { DayHead } from "@/components/DayHead"
 import { AlertDetail } from "@/components/AlertDetail"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { AlertsMap, type MapAlert } from "@/sections/AlertsMap"
+import type { MapAlert } from "@/sections/AlertsMap"
+
+// the map library loads only when the alerts map renders
+const AlertsMap = React.lazy(() => import("@/sections/AlertsMap").then((m) => ({ default: m.AlertsMap })))
 
 const zoneId = (u: string) => u.replace(/\/$/, "").split("/").pop()!
 /** A location's hazards page: from the briefing (`pages`), or, for briefings built before it was
@@ -366,7 +369,11 @@ export function NwsAlerts({ data }: { data: Briefing }) {
   const down = [snap && !snap.ok && !state.live ? "NWS" : null, ec && !ec.ok && !ecLive ? "Environment Canada" : null].filter(Boolean) as string[]
   const anyEccc = items.some((a) => a.source === "eccc")
   const areaAlerts = [...areaNws, ...areaEc]
-  const map = (state.live || ecLive) && <AlertsMap alerts={areaAlerts} bounds={bounds} />
+  const map = (state.live || ecLive) && (
+    <React.Suspense fallback={<div className="h-[440px] rounded-lg border bg-muted/40 max-sm:h-[360px]" aria-hidden />}>
+      <AlertsMap alerts={areaAlerts} bounds={bounds} />
+    </React.Suspense>
+  )
   // nothing in effect at the locations or in the area: one line rather than a card
   if (!items.length && !down.length && !areaAlerts.length) {
     return (

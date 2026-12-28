@@ -8,9 +8,12 @@ import { Button } from "@/components/ui/button"
 import { dateRange } from "@/lib/format"
 import { summarize } from "@/sections/Hazards"
 import { ChangedSince } from "@/sections/ChangedSince"
-import { HeadlineMap } from "@/sections/HeadlineMap"
+import { headlineFocus } from "@/lib/headline-focus"
 import { ObservedHighlights } from "@/sections/ObsReports"
-import { AgreementBar, OverviewStrip } from "@/sections/OverviewStrip"
+import { AgreementBar, leadEvent, OverviewStrip } from "@/sections/OverviewStrip"
+
+// the map library (~340 KB compressed) loads after the headline renders rather than before the page
+const HeadlineMap = React.lazy(() => import("@/sections/HeadlineMap").then((m) => ({ default: m.HeadlineMap })))
 import type { Briefing } from "@/types"
 
 const REGION_VAR: Record<string, string> = { wwa: "var(--wwa)", nwor: "var(--nwor)" }
@@ -30,7 +33,11 @@ function Overview({ data }: { data: Briefing }) {
     <Hero data={data}>
       <h1 className="max-w-[24ch] text-[2.75rem] leading-[1.08] font-semibold tracking-tight text-balance max-sm:text-3xl">{s.headline}</h1>
       {s.lede && <p className="max-w-[62ch] text-[17px] leading-relaxed text-pretty text-muted-foreground">{s.lede}</p>}
-      <HeadlineMap data={data} />
+      {headlineFocus(data, leadEvent(data)?.hazard) && (
+        <React.Suspense fallback={<div className="h-[300px] rounded-xl border bg-muted/40 max-sm:h-[220px]" aria-hidden />}>
+          <HeadlineMap data={data} />
+        </React.Suspense>
+      )}
     </Hero>
   )
 }
