@@ -202,8 +202,15 @@ export const GROUP_TOP = "[&>*]:border-t-2 [&>*]:border-t-foreground/30"
 
 export interface MatrixRow { name: string; group?: boolean; point?: string; region?: string; days: N[]; lead: N }
 
-/** A day outside the summary column's period: greyed, so the days it covers stand out. */
-const OUTSIDE = "opacity-35 grayscale"
+/** A day outside the summary column's period: its colour drained and washed three-quarters of
+ *  the way to the card, its text between the foreground and muted text, so the days the summary
+ *  covers stand out while the rest still read (4.5:1 or better on every ramp step; fading the
+ *  whole cell with opacity left values near 2:1). */
+function outside(st: React.CSSProperties): React.CSSProperties {
+  const bg = typeof st.background === "string" ? st.background : null
+  return { ...st, background: bg ? `color-mix(in srgb, ${bg} 25%, var(--card))` : undefined,
+           color: "color-mix(in oklab, var(--foreground), var(--muted-foreground) 60%)", filter: "grayscale(1)" }
+}
 
 /** A light diagonal hatch over a cell where the models are far apart. */
 export const HATCH: React.CSSProperties = { backgroundImage: "repeating-linear-gradient(135deg, rgb(0 0 0 / 0.16) 0 1.5px, transparent 1.5px 5px)" }
@@ -264,7 +271,7 @@ export function DayMatrix({ dates, rows, leadHead, leadSub, style, fmt, tip, dim
             </th>
             <th className={`px-2 py-1.5 text-center font-medium whitespace-nowrap ${SUMMARY_COL}`}>{leadHead}<span className="block font-normal text-muted-foreground">{leadSub}</span></th>
             {dates.map((d, k) => (
-              <th key={d} className={`min-w-10 px-1 py-1.5 text-center font-medium ${dimFrom != null && k >= dimFrom ? "text-muted-foreground opacity-60" : ""}`}>
+              <th key={d} className={`min-w-10 px-1 py-1.5 text-center font-medium ${dimFrom != null && k >= dimFrom ? "font-normal text-muted-foreground" : ""}`}>
                 <DayHead day={d} />
               </th>
             ))}
@@ -285,7 +292,8 @@ export function DayMatrix({ dates, rows, leadHead, leadSub, style, fmt, tip, dim
               {dates.map((_, k) => {
                 const x = r.days[k] ?? null
                 const hatched = x != null && flag?.(r, k)
-                const td = <td key={k} className={`px-1 py-1 text-center transition-[opacity,filter] ${dimFrom != null && k >= dimFrom ? OUTSIDE : ""}`} style={hatched ? hatchOn(style(x)) : style(x)}>{fmt(x)}</td>
+                const st = dimFrom != null && k >= dimFrom ? outside(style(x)) : style(x)
+                const td = <td key={k} className="px-1 py-1 text-center" style={hatched ? hatchOn(st) : st}>{fmt(x)}</td>
                 const body = r.point && x != null ? tip?.(r, k) : null
                 if (!body) return td
                 return (
