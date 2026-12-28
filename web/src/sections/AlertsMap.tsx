@@ -56,7 +56,10 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
   const [zones, setZones] = React.useState<Zones | null>(null)
   const [hover, setHover] = React.useState<{ x: number; y: number; items: MapAlert[] } | null>(null)
   const [legendOpen, setLegendOpen] = React.useState(false)
-  const [picked, setPicked] = React.useState<{ x: number; y: number; items: MapAlert[] } | null>(null)
+  // the alerts shown in full: those at a clicked spot, or one type picked from the legend
+  // (`keys`: opened from a button, so focus moves into the popover)
+  const [picked, setPicked] = React.useState<{ x: number; y: number; items: MapAlert[]; keys?: boolean } | null>(null)
+  const opener = React.useRef<HTMLButtonElement | null>(null)
   const byId = React.useMemo(() => new Map(alerts.map((a) => [a.id, a])), [alerts])
 
   const types = [...new Set(alerts.flatMap((a) => (a.geometry ? [] : (a.zones ?? []).map(zoneType))))].sort().join(",")
@@ -146,7 +149,9 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
           <PopoverAnchor asChild>
             <span className="pointer-events-none absolute size-0" style={{ left: picked?.x ?? 0, top: picked?.y ?? 0 }} />
           </PopoverAnchor>
-          <PopoverContent className="max-h-[min(560px,var(--radix-popover-content-available-height))] w-[min(92vw,440px)] divide-y overflow-y-auto p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <PopoverContent className="max-h-[min(560px,var(--radix-popover-content-available-height))] w-[min(92vw,440px)] divide-y overflow-y-auto p-0"
+                          onOpenAutoFocus={(e) => { if (!picked?.keys) e.preventDefault() }}
+                          onCloseAutoFocus={(e) => { if (opener.current) { e.preventDefault(); opener.current.focus(); opener.current = null } }}>
             {picked?.items.map((a) => (
               <div key={a.id} className="p-4">
                 <AlertDetail a={a.alert ?? { id: a.id, event: a.event, severity: null, certainty: null, urgency: null, headline: null, onset: a.onset ?? null,
@@ -157,7 +162,7 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
         </Popover>
         {hover && !picked && (
           <div className="pointer-events-none absolute z-10 max-w-[300px] rounded-md bg-popover px-2 py-1 text-xs shadow-md ring-1 ring-border"
-               style={{ left: Math.min(hover.x + 12, (el.current?.clientWidth ?? 600) - 310), top: hover.y + 12 }}>
+               style={{ left: Math.max(8, Math.min(hover.x + 12, (el.current?.clientWidth ?? 600) - 310)), top: hover.y + 12 }}>
             {hover.items.slice(0, 4).map((a) => (
               <div key={a.id} className="py-0.5">
                 <div className="flex items-center gap-1.5 font-medium">
@@ -181,11 +186,27 @@ export function AlertsMap({ alerts, bounds }: { alerts: MapAlert[]; bounds: [[nu
             </Button>
             {legendOpen && (
               <ul className="max-h-[300px] w-[240px] max-w-full space-y-1 overflow-y-auto rounded-lg border bg-card/95 p-2.5 text-xs shadow-lg backdrop-blur">
-                {legend.map((a) => (
-                  <li key={`${a.event}|${a.color}`} className="flex items-center gap-2">
-                    <span className="inline-block h-3 w-4 shrink-0 rounded-[2px] ring-1 ring-black/15" style={{ background: a.color }} />{a.event}
-                  </li>
-                ))}
+                {/* each type opens its alerts in full: the keyboard's (and a screen reader's) way to
+                    what the map only shows on hover and click */}
+                {legend.map((a) => {
+                  const items = shaped.map((x) => x.a).filter((x) => x.event === a.event && x.color === a.color)
+                  return (
+                    <li key={`${a.event}|${a.color}`}>
+                      <button type="button" className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-muted"
+                              aria-label={`${a.event}: ${items.length} ${items.length === 1 ? "alert" : "alerts"}, show in full`}
+                              onClick={(e) => {
+                                opener.current = e.currentTarget
+                                const r = e.currentTarget.getBoundingClientRect(), box = el.current!.getBoundingClientRect()
+                                setHover(null)
+                                setPicked({ x: r.left - box.left, y: r.top - box.top + r.height / 2, items, keys: true })
+                              }}>
+                        <span className="inline-block h-3 w-4 shrink-0 rounded-[2px] ring-1 ring-black/15" style={{ background: a.color }} aria-hidden />
+                        <span className="min-w-0 flex-1">{a.event}</span>
+                        {items.length > 1 && <span className="text-muted-foreground tabular-nums">{items.length}</span>}
+                      </button>
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </div>
